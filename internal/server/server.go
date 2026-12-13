@@ -249,5 +249,6 @@ func searchParams(r *http.Request) search.Params {
 		Limit:         intParam(r, "limit", 50),
 		Fuzzy:         q.Get("fuzzy") == "1",
 		CaseSensitive: q.Get("cs") == "1",
+		NoSynonyms:    q.Get("syn") == "0",
 	}
 }

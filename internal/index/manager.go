@@ -77,6 +77,7 @@ type Manager struct {
 	bigChk  bigPageChecker // 检查 0.2.12 及以前识别的 PDF 的大幅面页
 	maint   maintState     // 后台整理索引库
 	ocrCfg  extract.OCRConfig
+	syn     synCache // 同义词表
 	DataDir string
 
 	cfgMu sync.RWMutex

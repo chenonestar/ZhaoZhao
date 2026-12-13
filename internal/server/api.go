@@ -247,6 +247,17 @@ func (s *Server) routes(mux *http.ServeMux) {
 		}
 		return map[string]any{"path": p, "count": n}, nil
 	}))
+	// 去掉一对同义词：以后搜其中一个时不再带上另一个
+	h("/api/synonyms/block", s.post(func(r *http.Request) (any, error) {
+		var b struct {
+			Word string `json:"word"`
+			Alt  string `json:"alt"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		return ok(), s.M.BlockSynonym(b.Word, b.Alt)
+	}))
 	// 导出搜索结果为 CSV（F-RES-11）：写到数据文件夹的「导出」里，并在资源管理器里选中
 	h("/api/search/export", s.post(func(r *http.Request) (any, error) {
 		var b struct {
@@ -255,11 +266,12 @@ func (s *Server) routes(mux *http.ServeMux) {
 			Sort  string `json:"sort"`
 			Fuzzy bool   `json:"fuzzy"`
 			CS    bool   `json:"cs"`
+			NoSyn bool   `json:"noSyn"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 			return nil, err
 		}
-		p, info, err := s.exportSearch(r, search.Params{Query: b.Q, Scope: b.Scope, Sort: b.Sort, Fuzzy: b.Fuzzy, CaseSensitive: b.CS})
+		p, info, err := s.exportSearch(r, search.Params{Query: b.Q, Scope: b.Scope, Sort: b.Sort, Fuzzy: b.Fuzzy, CaseSensitive: b.CS, NoSynonyms: b.NoSyn})
 		if err != nil {
 			return nil, err
 		}

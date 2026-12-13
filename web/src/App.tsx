@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import type { Notice, Preview as PV, Result, Saved, SearchOpts, Status } from "./types";
+import type { Notice, Preview as PV, Result, Saved, SearchOpts, Status, SynUse } from "./types";
 import { ResultList } from "./ResultList";
 import { Preview } from "./Preview";
 import { Manage } from "./Manage";
@@ -13,9 +13,9 @@ const OPTS_KEY = "zz.opts";
 function loadOpts(): SearchOpts {
   try {
     const o = JSON.parse(localStorage.getItem(OPTS_KEY) || "");
-    return { scope: "all", sort: "relevance", fuzzy: false, cs: false, ...o };
+    return { scope: "all", sort: "relevance", fuzzy: false, cs: false, syn: true, ...o };
   } catch {
-    return { scope: "all", sort: "relevance", fuzzy: false, cs: false };
+    return { scope: "all", sort: "relevance", fuzzy: false, cs: false, syn: true };
   }
 }
 
@@ -28,6 +28,7 @@ export function App() {
   const [total, setTotal] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [note, setNote] = useState("");
+  const [syns, setSyns] = useState<SynUse[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [sel, setSel] = useState(-1);
@@ -53,7 +54,7 @@ export function App() {
   const runSearch = useCallback(async (q: string, o: SearchOpts, offset: number, record: boolean) => {
     abort.current?.abort();
     if (!q.trim()) {
-      setResults([]); setTotal(0); setError(""); setNote(""); setSel(-1); setPv(null); setLoading(false);
+      setResults([]); setTotal(0); setError(""); setNote(""); setSyns([]); setSel(-1); setPv(null); setLoading(false);
       ranQuery.current = "";
       return;
     }
@@ -68,6 +69,7 @@ export function App() {
       setTotal(r.total);
       setElapsed(r.elapsedMs);
       setNote(r.truncated ? "候选文件过多，仅校验了一部分，请缩小范围" : "");
+      if (offset === 0) setSyns(r.synonyms ?? []);
       setResults((prev) => (offset === 0 ? r.results : [...prev, ...r.results]));
       if (offset === 0) {
         setSel(r.results.length ? 0 : -1);
@@ -240,6 +242,9 @@ export function App() {
         <label className="toggle" title="对所有词启用模糊匹配（也可在单个词后加 ~）">
           <input type="checkbox" checked={opts.fuzzy} onChange={(e) => setOpt("fuzzy", e.target.checked)} />模糊
         </label>
+        <label className="toggle" title="自动带上同义词（如搜「电脑」也找「计算机」），只命中同义词的结果排在后面；不想要的同义词可以在搜索框下点 × 去掉">
+          <input type="checkbox" checked={opts.syn} onChange={(e) => setOpt("syn", e.target.checked)} />同义词
+        </label>
         <label className="toggle" title="正则表达式是否区分大小写">
           <input type="checkbox" checked={opts.cs} onChange={(e) => setOpt("cs", e.target.checked)} />区分大小写
         </label>
@@ -288,6 +293,21 @@ export function App() {
             )}
           </div>
           {exportMsg && <div className="listhead small dim" onClick={() => setExportMsg("")} title="点一下关闭">{exportMsg}</div>}
+          {opts.syn && syns.length > 0 && query.trim() && (
+            <div className="synrow small">
+              <span className="dim">同时搜了同义词：</span>
+              {syns.map((u) => (
+                <span key={u.word} className="syngroup">
+                  <b>{u.word}</b>→
+                  {u.alts.map((a) => (
+                    <span key={a} className="synchip">{a}<button title={`以后搜「${u.word}」时不再带上「${a}」（反过来也是）；可以在「索引与设置 → 设置」里恢复`}
+                      onClick={() => api.blockSynonym(u.word, a).then(() => runSearch(query, opts, 0, false)).catch((e) => setExportMsg("没能去掉：" + e.message))}>×</button></span>
+                  ))}
+                </span>
+              ))}
+              <button className="headbtn" onClick={() => setOpt("syn", false)}>关掉同义词</button>
+            </div>
+          )}
           <ResultList
             results={results}
             total={total}

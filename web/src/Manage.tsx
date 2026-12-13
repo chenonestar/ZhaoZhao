@@ -590,8 +590,8 @@ function SettingsTab() {
       onChange={(e) => (now ? saveNow({ [k]: e.target.checked }) : setC({ ...c, [k]: e.target.checked }))} />{label}</label>
   );
   const model = c.ocrModel ?? "";
-  const listField = (k: "excludeDirNames" | "excludePrefixes" | "excludeGlobs" | "excludeExts", label: string) => (
-    <label className="field"><span>{label}（每行一条）</span>
+  const listField = (k: "excludeDirNames" | "excludePrefixes" | "excludeGlobs" | "excludeExts" | "synonymGroups" | "synonymBlock", label: string, each = "每行一条") => (
+    <label className="field"><span>{label}（{each}）</span>
       <textarea rows={4} value={(c[k] ?? []).join("\n")} onChange={(e) => setC({ ...c, [k]: lines(e.target.value) })} /></label>
   );
   return (
@@ -619,6 +619,9 @@ function SettingsTab() {
 
       <h4>搜索</h4>
       {chk("simplify", "繁简体归一（搜「预算」也能找到「預算」）")}
+      <div className="dim small">同义词：搜索栏上的「同义词」打开时，自动带上内置词库（取自哈工大《同义词词林扩展版》，约 8000 组）和下面补充的同义词，只命中同义词的结果排在后面。不想要的同义词在搜索框下点 × 去掉。</div>
+      {listField("synonymGroups", "补充的同义词", "每行一组，词之间用空格或逗号分开，如：PPT 幻灯片 演示文稿")}
+      {listField("synonymBlock", "去掉的同义词", "每行两个词，空格分开；删掉一行就恢复")}
 
       <h4>后台任务（改了就保存，马上生效）</h4>
       <div className="dim small">这一部分改了马上保存、马上生效（数字输完后点别处或按回车），不用点页面底部的「保存设置」。</div>

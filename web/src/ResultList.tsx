@@ -100,6 +100,7 @@ export function ResultList({ results, total, selected, loading, onSelect, onOpen
                 {r.ocr && <span className="badge ocr" title="文字来自 OCR，可能有识别误差">OCR</span>}
                 {!r.online && <span className="badge off" title="所在磁盘当前未接入">离线 · {r.volLabel}</span>}
                 {r.fuzzy && <span className="badge fz">模糊</span>}
+                {r.syn && <span className="badge fz" title="没有原词，只有同义词">同义词</span>}
                 {r.state === 2 && <span className="badge bad" title={r.err}>失败</span>}
                 {r.state === 3 && <span className="badge bad" title={r.err}>已加密</span>}
                 {r.hits > 0 && <span className="hits">{r.hits} 处</span>}

@@ -29,6 +29,11 @@ type Config struct {
 
 	Simplify bool `json:"simplify"` // 繁简体归一
 
+	// SynonymGroups 是用户补充的同义词组，每项一组（词之间用空格、逗号或顿号分开），和内置词库一起用。
+	SynonymGroups []string `json:"synonymGroups"`
+	// SynonymBlock 是用户去掉的同义词对，每项两个词（空格分开）：搜其中一个时不再带上另一个。
+	SynonymBlock []string `json:"synonymBlock"`
+
 	Workers       int  `json:"workers"`       // 提取并发数，0 表示 CPU 核心数的一半
 	TimeoutSec    int  `json:"timeoutSec"`    // 单文件提取超时
 	LegacyWorkers int  `json:"legacyWorkers"` // 老格式转换并发数
@@ -111,7 +116,7 @@ func (c Config) Verbose() bool { return c.LogLevel != "normal" }
 
 // normalized 把列表字段的 nil 换成空列表：JSON 里的 null 会让界面崩溃。
 func (c Config) normalized() Config {
-	for _, p := range []*[]string{&c.ExcludeDirNames, &c.ExcludePrefixes, &c.ExcludeGlobs, &c.ExcludeExts} {
+	for _, p := range []*[]string{&c.ExcludeDirNames, &c.ExcludePrefixes, &c.ExcludeGlobs, &c.ExcludeExts, &c.SynonymGroups, &c.SynonymBlock} {
 		if *p == nil {
 			*p = []string{}
 		}
@@ -126,6 +131,8 @@ func DefaultConfig(dataDir string) Config {
 		ExcludePrefixes:   defaultPrefixes(),
 		ExcludeExts:       []string{},
 		ExcludeGlobs:      []string{},
+		SynonymGroups:     []string{},
+		SynonymBlock:      []string{},
 		MaxTextMB:         100,
 		MaxOtherMB:        200,
 		SniffUnknown:      true,

@@ -23,6 +23,12 @@ export interface Result {
   nameMarks?: [number, number][];
   dups?: string[];
   fuzzy?: boolean;
+  syn?: boolean; // 只命中了同义词
+}
+
+export interface SynUse {
+  word: string;
+  alts: string[];
 }
 
 export interface SearchResponse {
@@ -31,6 +37,7 @@ export interface SearchResponse {
   elapsedMs: number;
   truncated?: boolean;
   exact: boolean;
+  synonyms?: SynUse[];
 }
 
 export interface PreviewHit {
@@ -242,6 +249,8 @@ export interface Config {
   sniffUnknown: boolean;
   skipCloud: boolean;
   simplify: boolean;
+  synonymGroups: string[];
+  synonymBlock: string[];
   workers: number;
   timeoutSec: number;
   legacyWorkers: number;
@@ -451,6 +460,7 @@ export interface SearchOpts {
   sort: "relevance" | "mtime" | "name" | "path";
   fuzzy: boolean;
   cs: boolean;
+  syn: boolean; // 自动带上同义词
 }
 
 // 检查 0.2.12 及以前识别的 PDF 有没有大幅面页（比 A4 大），有的重新识别。

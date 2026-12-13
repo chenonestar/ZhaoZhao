@@ -15,6 +15,7 @@ import (
 	"github.com/chenonestar/zhaozhao/internal/norm"
 	"github.com/chenonestar/zhaozhao/internal/query"
 	"github.com/chenonestar/zhaozhao/internal/store"
+	"github.com/chenonestar/zhaozhao/internal/synonym"
 )
 
 // Resolver 把存储的「卷 + 相对路径」换算成当前可显示的路径。
@@ -28,6 +29,8 @@ type Engine struct {
 	DB   *store.DB
 	Res  Resolver
 	Norm func() norm.Options
+	// Syn 返回同义词表；为 nil 或返回 nil 时不扩展同义词。
+	Syn func() *synonym.Dict
 }
 
 // Params 是一次搜索的参数。
@@ -39,6 +42,7 @@ type Params struct {
 	Limit         int    `json:"limit"`
 	Fuzzy         bool   `json:"fuzzy"`         // 全局模糊开关
 	CaseSensitive bool   `json:"caseSensitive"` // 正则区分大小写
+	NoSynonyms    bool   `json:"noSynonyms"`    // 不自动带上同义词
 	MaxVerify     int    `json:"-"`
 	// LiteFrom 大于 0 时，结果页中第 LiteFrom 条起不读文本、不生成片段（导出大量结果时用）。
 	LiteFrom int `json:"-"`
@@ -64,6 +68,7 @@ type Result struct {
 	NameMarks [][2]int  `json:"nameMarks,omitempty"`
 	Dups      []string  `json:"dups,omitempty"`
 	Fuzzy     bool      `json:"fuzzy,omitempty"`
+	Syn       bool      `json:"syn,omitempty"` // 只命中了同义词，没有命中原词
 }
 
 // Response 是搜索结果。
@@ -73,6 +78,7 @@ type Response struct {
 	ElapsedMs int64    `json:"elapsedMs"`
 	Truncated bool     `json:"truncated,omitempty"` // 候选过多，只校验了一部分
 	Exact     bool     `json:"exact"`               // 结果完全来自索引（未做逐文件校验）
+	Synonyms  []SynUse `json:"synonyms,omitempty"`  // 自动带上的同义词
 }
 
 type cand struct {
@@ -85,6 +91,7 @@ type cand struct {
 	fuzzy     bool
 	dups      []string
 	needsText bool
+	syn       bool
 }
 
 func hasNode(n query.Node, pred func(query.Node) bool) bool {
@@ -111,22 +118,42 @@ func hasNode(n query.Node, pred func(query.Node) bool) bool {
 }
 
 // searchFast 是 exact 查询的快速路径（见 Search）。总数不含跨窗口的重复文件合并，可能略多。
-func (e *Engine) searchFast(ctx context.Context, ast query.Node, p Params, o norm.Options, now time.Time, match string, start time.Time) (*Response, error) {
+// orig 不为空时 match 是带上同义词的表达式、orig 是原词的：原词的结果在前，只命中同义词的接在后面。
+func (e *Engine) searchFast(ctx context.Context, ast query.Node, p Params, o norm.Options, now time.Time, match, orig string, start time.Time) (*Response, error) {
 	resp := &Response{Results: []Result{}, Exact: true}
-	total, err := e.DB.CountMatch(match)
-	if err != nil {
-		return nil, fmt.Errorf("查询索引失败：%w", err)
+	type part struct {
+		expr string
+		syn  bool
 	}
-	ranked, err := e.DB.TopRanked(match, p.Offset+p.Limit+50)
-	if err != nil {
-		return nil, fmt.Errorf("查询索引失败：%w", err)
+	parts := []part{{match, false}}
+	if orig != "" {
+		parts = []part{{orig, false}, {"(" + match + ") NOT (" + orig + ")", true}}
 	}
-	cands := make([]*cand, 0, len(ranked))
-	for i := range ranked {
-		c := &cand{Ranked: ranked[i]}
-		c.path, c.online, c.volLabel = e.Res.Display(&c.File)
-		c.score = -c.Rank
-		cands = append(cands, c)
+	need := p.Offset + p.Limit + 50
+	total := 0
+	var cands []*cand
+	for _, pt := range parts {
+		n, err := e.DB.CountMatch(pt.expr)
+		if err != nil {
+			return nil, fmt.Errorf("查询索引失败：%w", err)
+		}
+		total += n
+		if len(cands) >= need || n == 0 {
+			continue
+		}
+		ranked, err := e.DB.TopRanked(pt.expr, need-len(cands))
+		if err != nil {
+			return nil, fmt.Errorf("查询索引失败：%w", err)
+		}
+		for i := range ranked {
+			c := &cand{Ranked: ranked[i], syn: pt.syn}
+			c.path, c.online, c.volLabel = e.Res.Display(&c.File)
+			c.score = -c.Rank
+			if pt.syn {
+				c.score -= 5e5
+			}
+			cands = append(cands, c)
+		}
 	}
 	cands = groupDuplicates(cands)
 	resp.Total = total
@@ -166,15 +193,22 @@ func (e *Engine) Search(ctx context.Context, p Params) (*Response, error) {
 	if p.Scope == "" {
 		p.Scope = "all"
 	}
+	o := e.Norm()
+	origAST := ast
+	ast, resp.Synonyms = e.expand(ast, p, o)
 	if p.Limit <= 0 {
 		p.Limit = 50
 	}
 	if p.MaxVerify <= 0 {
 		p.MaxVerify = 200000
 	}
-	o := e.Norm()
 	pl := &planner{db: e.DB, norm: o, scope: p.Scope, fuzzyAll: p.Fuzzy}
 	plan := pl.plan(ast)
+	// 带上了同义词：原词的命中单独取出来，排在只命中同义词的结果前面
+	var origPlan fx
+	if len(resp.Synonyms) > 0 {
+		origPlan = pl.plan(origAST)
+	}
 	if plan.kind == fxNone {
 		resp.Exact = true
 		resp.ElapsedMs = time.Since(start).Milliseconds()
@@ -190,7 +224,16 @@ func (e *Engine) Search(ctx context.Context, p Params) (*Response, error) {
 	// 快速路径：命中集合完全由索引决定、按相关度排序、没有元数据过滤时，
 	// 只取相关度最高的一批，总数单独计数，不为全部命中构造对象。
 	if plan.exact && plan.kind == fxExpr && !plan.fuzzy && !hasFilter && (p.Sort == "" || p.Sort == "relevance") && p.Offset+p.Limit <= 2000 {
-		return e.searchFast(ctx, ast, p, o, now, match, start)
+		switch {
+		case len(resp.Synonyms) == 0:
+			return e.searchFast(ctx, ast, p, o, now, match, "", start)
+		case origPlan.kind == fxExpr && origPlan.exact && !origPlan.fuzzy:
+			r, err := e.searchFast(ctx, ast, p, o, now, match, origPlan.s, start)
+			if r != nil {
+				r.Synonyms = resp.Synonyms
+			}
+			return r, err
+		}
 	}
 
 	ranked, err := e.DB.QueryRanked(match)
@@ -215,6 +258,17 @@ func (e *Engine) Search(ctx context.Context, p Params) (*Response, error) {
 			exactSet = map[int64]bool{}
 		default:
 			plan.exact = false // 无法用索引区分精确命中，退回逐个校验
+		}
+	}
+	var origSet map[int64]bool
+	if len(resp.Synonyms) > 0 {
+		switch origPlan.kind {
+		case fxExpr:
+			if origSet, err = e.DB.MatchIDs(origPlan.s); err != nil {
+				return nil, fmt.Errorf("查询索引失败：%w", err)
+			}
+		case fxNone:
+			origSet = map[int64]bool{}
 		}
 	}
 	cands := make([]*cand, 0, len(ranked))
@@ -276,6 +330,11 @@ func (e *Engine) Search(ctx context.Context, p Params) (*Response, error) {
 				c.fuzzy = true
 				c.score -= 1e6 // 模糊结果排在精确结果之后
 			}
+		}
+		// 索引里没有原词的文件只命中了同义词（有原词的也可能只是凑巧，按原词算）
+		if origSet != nil && !origSet[c.ID] {
+			c.syn = true
+			c.score -= 5e5
 		}
 	}
 
@@ -422,7 +481,21 @@ func (e *Engine) renderAt(ast query.Node, p Params, o norm.Options, now time.Tim
 func (c *cand) result() Result {
 	return Result{ID: c.ID, Name: c.Name, Ext: c.Ext, Kind: c.Kind, Path: c.path, Size: c.Size, MTime: c.MTime,
 		State: c.State, Err: c.Err, OCR: c.OCR, Online: c.online, VolLabel: c.volLabel, Score: c.score, Hits: c.hits,
-		Dups: c.dups, Fuzzy: c.fuzzy}
+		Dups: c.dups, Fuzzy: c.fuzzy, Syn: c.syn}
+}
+
+// expand 按设置给查询带上同义词。
+func (e *Engine) expand(ast query.Node, p Params, o norm.Options) (query.Node, []SynUse) {
+	if p.NoSynonyms || e.Syn == nil {
+		return ast, nil
+	}
+	d := e.Syn()
+	if d.Len() == 0 {
+		return ast, nil
+	}
+	var uses []SynUse
+	ast = expandSynonyms(ast, d, o, &uses)
+	return ast, uses
 }
 
 // render 为一页中的结果加载文本，生成片段与命中数。
@@ -523,6 +596,7 @@ func (e *Engine) Preview(id int64, p Params) (*Preview, error) {
 		p.Scope = "all"
 	}
 	o := e.Norm()
+	ast, _ = e.expand(ast, p, o)
 	d := newDocView(o, f.Name, pv.Text, t != nil)
 	me := &metaEval{now: time.Now(), norm: o, path: path, volLabel: label, file: f}
 	ev := &evaluator{o: o, scope: p.Scope, caseSens: p.CaseSensitive, fuzzyAll: p.Fuzzy, d: d, meta: me, regexes: map[string]*regexp.Regexp{}, collect: true}
