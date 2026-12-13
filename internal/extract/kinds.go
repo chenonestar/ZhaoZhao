@@ -38,6 +38,7 @@ const (
 	hEML
 	hMbox
 	hMSG
+	hPST // Outlook 数据文件（.pst/.ost）
 	hXML // 只取 XML 里的文字（任免审批表 .lrmx 等）
 )
 
@@ -77,7 +78,7 @@ func init() {
 	reg(KindMail, hEML, "eml")
 	reg(KindMail, hMbox, "mbox")
 	reg(KindMail, hMSG, "msg")
-	reg(KindMail, hNone, "pst", "ost")
+	reg(KindMail, hPST, "pst", "ost")
 }
 
 // Ext 返回小写扩展名（不含点）。
@@ -133,10 +134,13 @@ func LineBased(ext string) bool { return formats[strings.ToLower(ext)].h == hTex
 // IsImage 是否为图片（需要 OCR）。
 func IsImage(ext string) bool { return formats[ext].h == hImage }
 
+// IsMailStore 是否为 Outlook 数据文件（.pst/.ost）。
+func IsMailStore(ext string) bool { return formats[ext].h == hPST }
+
 // IsContainer 是否为压缩包或邮件容器。
 func IsContainer(ext string) bool {
 	switch formats[ext].h {
-	case hZip, hEML, hMbox, hMSG:
+	case hZip, hEML, hMbox, hMSG, hPST:
 		return true
 	}
 	return false

@@ -137,9 +137,6 @@ func (m *Manager) decide(rt *rootRT, cfg Config, abs, ext string, size int64, in
 	case extract.Supported(ext):
 		return state, "", prio, kind
 	}
-	if _, known := knownNoHandler[ext]; known {
-		return store.StateMetaOnly, "暂不支持提取该格式的内容", prio, kind
-	}
 	if cfg.SniffUnknown && abs != "" {
 		if head, err := readHead(abs, 8192); err == nil && extract.LooksLikeText(head) {
 			return state, "", prio, extract.KindText
@@ -147,8 +144,6 @@ func (m *Manager) decide(rt *rootRT, cfg Config, abs, ext string, size int64, in
 	}
 	return store.StateMetaOnly, "非文本文件，仅索引文件名", prio, kind
 }
-
-var knownNoHandler = map[string]bool{"pst": true, "ost": true}
 
 func readHead(p string, n int) ([]byte, error) {
 	f, err := os.Open(p)
@@ -258,6 +253,10 @@ func (m *Manager) runScan(req scanReq) {
 				}
 			}
 			return
+		}
+		if sig, ok := sigs[rel]; ok && !req.force && extract.IsMailStore(ext) && sig.State != store.StatePending && sig.Indexed &&
+			!mailStoreDue(mtime, sig.IndexedAt, time.Now()) {
+			return // 变了的 Outlook 数据文件：先不动，到时候 recheckMailStores 再排队
 		}
 		state, msg, prio, kind := m.decide(rt, cfg, abs, ext, size, info)
 		changed++

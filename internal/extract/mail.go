@@ -12,6 +12,7 @@ import (
 	"mime/multipart"
 	"mime/quotedprintable"
 	"net/mail"
+	mimetext "net/textproto"
 	"os"
 	"strings"
 	"time"
@@ -42,6 +43,74 @@ func (m *mailInfo) metaJSON() string {
 	}
 	b, _ := json.Marshal(map[string]string{"subject": m.subject, "from": m.from, "to": m.to, "cc": m.cc, "date": d})
 	return string(b)
+}
+
+// eml 返回邮件的原文；Outlook 数据文件里的邮件没有原文，按读出的内容拼一封（正文是纯文字，附件照原样）。
+func (m *mailInfo) eml() []byte {
+	if m.raw != nil {
+		return m.raw
+	}
+	var b bytes.Buffer
+	hdr := func(k, v string) {
+		if v = strings.TrimSpace(v); v != "" {
+			b.WriteString(k + ": " + mime.BEncoding.Encode("utf-8", strings.ReplaceAll(v, "\n", " ")) + "\r\n")
+		}
+	}
+	hdr("Subject", m.subject)
+	hdr("From", m.from)
+	hdr("To", m.to)
+	hdr("Cc", m.cc)
+	if !m.date.IsZero() {
+		b.WriteString("Date: " + m.date.Format(time.RFC1123Z) + "\r\n")
+	}
+	b.WriteString("MIME-Version: 1.0\r\n")
+	body := m.text
+	if s := strings.TrimSpace(m.subject); s != "" {
+		body = strings.TrimPrefix(strings.TrimPrefix(body, s), "\n")
+	}
+	mw := multipart.NewWriter(&b)
+	b.WriteString("Content-Type: multipart/mixed; boundary=" + mw.Boundary() + "\r\n\r\n")
+	part := func(h mimetext.MIMEHeader, data []byte) {
+		w, err := mw.CreatePart(h)
+		if err != nil {
+			return
+		}
+		enc := base64.NewEncoder(base64.StdEncoding, &lineWrapper{w: w})
+		enc.Write(data)
+		enc.Close()
+	}
+	part(mimetext.MIMEHeader{"Content-Type": {"text/plain; charset=utf-8"}, "Content-Transfer-Encoding": {"base64"}}, []byte(body))
+	for _, a := range m.attachments {
+		name := mime.BEncoding.Encode("utf-8", a.name)
+		part(mimetext.MIMEHeader{"Content-Type": {"application/octet-stream; name=\"" + name + "\""},
+			"Content-Disposition": {"attachment; filename=\"" + name + "\""}, "Content-Transfer-Encoding": {"base64"}}, a.data)
+	}
+	mw.Close()
+	return b.Bytes()
+}
+
+// lineWrapper 每 76 个字符换一行（MIME 的 base64 正文）。
+type lineWrapper struct {
+	w io.Writer
+	n int
+}
+
+func (l *lineWrapper) Write(p []byte) (int, error) {
+	total := len(p)
+	for len(p) > 0 {
+		k := min(76-l.n, len(p))
+		if _, err := l.w.Write(p[:k]); err != nil {
+			return 0, err
+		}
+		p, l.n = p[k:], l.n+k
+		if l.n == 76 {
+			if _, err := l.w.Write([]byte("\r\n")); err != nil {
+				return 0, err
+			}
+			l.n = 0
+		}
+	}
+	return total, nil
 }
 
 func (m *mailInfo) displayName() string {

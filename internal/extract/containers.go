@@ -32,6 +32,9 @@ const (
 	maxEntryBytes  = 200 << 20
 	maxChildren    = 100000
 	maxTextPerMail = 32 << 20
+	// maxContainerText 是一个压缩包、邮箱里全部子项的文字总量上限：结果要整个交给主程序，主程序写入时
+	// 还要分词、压缩，内存要用到文字量的三四倍
+	maxContainerText = 256 << 20
 )
 
 // entry 是容器里的一个条目。
@@ -154,6 +157,8 @@ func listEntries(p, kind string, opt Options, fn func(*entry) bool) error {
 		return listRar(p, fn)
 	case "mbox":
 		return listMbox(p, opt, fn)
+	case "pst", "ost":
+		return listPST(p, opt, fn)
 	}
 	return fmt.Errorf("不支持的容器类型 %s", kind)
 }
@@ -535,16 +540,34 @@ func extractContainer(p, ext string, opt Options, depth int) doc.Result {
 		return res
 	}
 
+	if kind == "pst" || kind == "ost" {
+		// 附件的数据就在文件里（不是解压出来的，没有压缩炸弹的问题）：解出总量按文件大小放宽
+		if st, err := os.Stat(p); err == nil && 2*st.Size() > w.budget {
+			w.budget = 2 * st.Size()
+		}
+	}
+	var textTotal int64
+	textCut := false
 	err := w.walk(p, kind, depth, "", func(inner string, e *entry) bool {
-		res.Children = append(res.Children, w.childFor(inner, e))
+		c := w.childFor(inner, e)
+		// 文字总量有上限（几十 GB 的 Outlook 数据文件）
+		if textTotal += int64(len(c.Text)); textTotal > maxContainerText && c.Text != "" {
+			c.Text, c.Locs, c.Status, c.Err, textCut = "", nil, doc.StatusSkipped, "文字总量超过上限，只索引名称", true
+		}
+		res.Children = append(res.Children, c)
 		opt.Progress("第 %d 项", len(res.Children))
 		return false
 	})
+	if textCut {
+		res.Err = fmt.Sprintf("文字总量超过 %d MB，后面的只索引名称", maxContainerText>>20)
+	}
 	switch {
 	case err == errEncrypted:
 		return doc.Result{Status: doc.StatusEncrypted, Err: "压缩包已加密"}
 	case err == errStop:
 		res.Err = "条目过多，只索引了前 " + fmt.Sprint(maxChildren) + " 个"
+	case errors.Is(err, ErrMailStoreLocked):
+		return doc.Result{Status: doc.StatusFailed, Err: ErrMailStoreLocked.Error()}
 	case err != nil:
 		if len(res.Children) == 0 {
 			return doc.Result{Status: doc.StatusFailed, Err: "无法读取: " + err.Error()}
@@ -724,7 +747,7 @@ func ExtractInner(container, inner, destDir string, opt Options) (string, error)
 // grab 取出条目的名字和内容。流式容器（tar、rar）的数据必须在回调内读出。
 func grab(e *entry) (*entry, []byte) {
 	if e.mail != nil {
-		return &entry{name: sanitizeFileName(e.mail.displayName()) + ".eml"}, e.mail.raw
+		return &entry{name: sanitizeFileName(e.mail.displayName()) + ".eml"}, e.mail.eml()
 	}
 	cp := *e
 	data := []byte{}

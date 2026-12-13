@@ -78,6 +78,7 @@ const schemaV2 = `
 CREATE INDEX IF NOT EXISTS files_text ON files(text_id) WHERE text_id>0;
 CREATE INDEX IF NOT EXISTS files_problem ON files(id) WHERE state>=2;
 CREATE INDEX IF NOT EXISTS files_queue_size ON files(prio, size) WHERE state=0;
+CREATE INDEX IF NOT EXISTS files_mailstore ON files(id) WHERE inner='' AND ext IN ('pst','ost');
 CREATE TABLE IF NOT EXISTS recycled(id INTEGER PRIMARY KEY, text_id INTEGER NOT NULL UNIQUE, hash TEXT NOT NULL,
   size INTEGER NOT NULL, ocr INTEGER NOT NULL DEFAULT 0, text_len INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS recycled_hash ON recycled(hash, size);
@@ -447,12 +448,13 @@ type FileSig struct {
 	MTime int64
 	State int
 	// Indexed：提取过（不论有没有提取出文字）。为 false 的「只索引文件名」是扫描时按规则跳过的
-	Indexed bool
+	Indexed   bool
+	IndexedAt int64 // 上次提取的时间
 }
 
 // RootSigs 返回某索引根下所有顶层文件（非容器内部条目）的签名，键为 rel_path。
 func (d *DB) RootSigs(rootID int64) (map[string]FileSig, error) {
-	rows, err := d.R.Query(`SELECT id,rel_path,size,mtime,state,indexed_at>0 FROM files WHERE root_id=? AND inner=''`, rootID)
+	rows, err := d.R.Query(`SELECT id,rel_path,size,mtime,state,indexed_at FROM files WHERE root_id=? AND inner=''`, rootID)
 	if err != nil {
 		return nil, err
 	}
@@ -461,9 +463,10 @@ func (d *DB) RootSigs(rootID int64) (map[string]FileSig, error) {
 	for rows.Next() {
 		var s FileSig
 		var p string
-		if err := rows.Scan(&s.ID, &p, &s.Size, &s.MTime, &s.State, &s.Indexed); err != nil {
+		if err := rows.Scan(&s.ID, &p, &s.Size, &s.MTime, &s.State, &s.IndexedAt); err != nil {
 			return nil, err
 		}
+		s.Indexed = s.IndexedAt > 0
 		m[p] = s
 	}
 	return m, rows.Err()

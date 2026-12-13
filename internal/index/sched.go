@@ -725,6 +725,9 @@ func (m *Manager) runJob(j *job) {
 		}
 		if err != nil {
 			res := doc.Result{Status: doc.StatusFailed, Err: "无法从网络盘读取: " + err.Error()}
+			if extract.IsMailStore(f.Ext) && extract.IsSharingViolation(err) {
+				res.Err = extract.ErrMailStoreLocked.Error() // 网络盘上的 Outlook 数据文件（Outlook 开着）
+			}
 			m.logJob(j, res, start, netWait, readDur)
 			m.sendJob(j, m.prepare(f, res))
 			return
@@ -805,6 +808,9 @@ func (m *Manager) runJob(j *job) {
 		// 压缩包、邮箱逐项报告进度
 		stage = "解开压缩包/邮件"
 		t = worker.Timeouts{Idle: 10 * time.Minute, Total: time.Hour}
+		if extract.IsMailStore(f.Ext) {
+			t.Total = 6 * time.Hour // 几 GB 的 Outlook 数据文件，几万封邮件
+		}
 	}
 	m.setStage(j, stage)
 	var ctl *worker.Ctl
@@ -1225,7 +1231,9 @@ func (m *Manager) writeOne(tx *sql.Tx, p *prepared) error {
 		_, err := tx.Exec(`UPDATE files SET hash=? WHERE id=?`, p.res.Hash, f.ID)
 		return err
 	}
-	if len(p.children) > 0 || extract.IsContainer(f.Ext) {
+	// Outlook 开着、读不了它的数据文件：上次读出的邮件留着（还能搜到），过后再试
+	keepOld := p.res.Status == doc.StatusFailed && p.res.Err == extract.ErrMailStoreLocked.Error()
+	if (len(p.children) > 0 || extract.IsContainer(f.Ext)) && !keepOld {
 		if err := store.ReplaceChildren(tx, f.VolumeID, f.RelPath); err != nil {
 			return err
 		}

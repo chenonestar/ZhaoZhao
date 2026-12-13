@@ -350,6 +350,8 @@ var upgradeRetries = []struct{ key, cond, what, fix string }{
 	{"retry_encoded_text", `state=1 AND (ext='lrmx' OR (ext IN ('xml','txt','json','log','csv','htm','html','svg') AND text_len>=50000))`,
 		"文字里可能夹着照片等编码数据的文件（任免审批表 .lrmx，以及较大的 xml、txt 等），重新提取后索引库会变小",
 		`UPDATE files SET kind='doc' WHERE ext='lrmx'`},
+	{"index_pst", `inner='' AND ext IN ('pst','ost') AND state=4 AND indexed_at=0 AND (err='暂不支持提取该格式的内容' OR err LIKE '文件超过 % MB，仅索引文件名')`,
+		"Outlook 数据文件（.pst/.ost）：现在能读出里面的邮件和附件", ""},
 }
 
 func (m *Manager) runUpgradeRetries() {

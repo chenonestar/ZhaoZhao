@@ -145,7 +145,7 @@ func Extract(p, ext string, opt Options) (res doc.Result) {
 		return withOfficeImages(p, ext, hLegacy, extractLegacyAny(p, ext, opt), opt)
 	case hImage:
 		return extractImage(p, ext, opt)
-	case hZip, hEML, hMbox, hMSG:
+	case hZip, hEML, hMbox, hMSG, hPST:
 		return extractContainer(p, ext, opt, 0)
 	}
 	return doc.Result{Status: doc.StatusSkipped, Err: "不支持的文件类型"}

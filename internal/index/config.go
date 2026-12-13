@@ -295,8 +295,12 @@ func (r *Rules) ContentAllowed(ext string) bool {
 	return r.include == nil || r.include[ext]
 }
 
-// 文件大小上限判断（F-IDX-06）：文本类默认 100 MB，其他 200 MB。
+// 文件大小上限判断（F-IDX-06）：文本类默认 100 MB，其他 200 MB。Outlook 数据文件不限（常有几 GB，
+// 里面每封邮件、每个附件各自受限）。
 func (c Config) sizeLimit(ext string) int64 {
+	if extract.IsMailStore(ext) {
+		return 1 << 62
+	}
 	k := extract.KindOf(ext)
 	mb := c.MaxOtherMB
 	if k == extract.KindText || k == extract.KindCode || k == extract.KindOther {

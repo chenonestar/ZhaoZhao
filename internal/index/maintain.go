@@ -101,9 +101,14 @@ func (m *Manager) maintainLoop() {
 	if !m.sleep(maintainDelay) {
 		return
 	}
+	var mailChecked time.Time
 	for {
 		if n, err := m.DB.PurgeRecycled(time.Now().Add(-recycleKeep)); err == nil && n > 0 {
 			logx.Debugf("回收区：删除 %d 份过期的文本", n)
+		}
+		if time.Since(mailChecked) >= mailStoreCheckEvery {
+			m.recheckMailStores()
+			mailChecked = time.Now()
 		}
 		m.recheckPDFs()
 		m.migrateTexts()
