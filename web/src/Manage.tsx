@@ -619,6 +619,7 @@ function SettingsTab() {
 
       <h4>搜索</h4>
       {chk("simplify", "繁简体归一（搜「预算」也能找到「預算」）")}
+      {chk("openAtHit", "打开文件时跳到预览里当前那处命中（PDF 跳页，Word/WPS 查找，Excel 选中单元格，PPT 跳到幻灯片，Notepad++/VS Code 跳到行；做不到时普通打开，并把命中的文字复制到剪贴板）")}
       {chk("pinyinNames", "只输入字母时也按拼音搜文件名（zhangsan、zs、zhangs 都能找到「张三」，多音字每种读音都算）")}
       <div className="dim small">同义词：搜索栏上的「同义词」打开时，自动带上内置词库（取自哈工大《同义词词林扩展版》，约 8000 组）和下面补充的同义词，只命中同义词的结果排在后面。不想要的同义词在搜索框下点 × 去掉。</div>
       {listField("synonymGroups", "补充的同义词", "每行一组，词之间用空格或逗号分开，如：PPT 幻灯片 演示文稿")}

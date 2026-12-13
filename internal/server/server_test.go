@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chenonestar/zhaozhao/internal/index"
+	"github.com/chenonestar/zhaozhao/internal/openat"
 	"github.com/chenonestar/zhaozhao/internal/search"
 	"github.com/chenonestar/zhaozhao/internal/store"
 	"github.com/chenonestar/zhaozhao/internal/volume"
@@ -44,8 +46,11 @@ func newTestServerWith(t *testing.T, files map[string]string) (*Server, string) 
 	eng := &search.Engine{DB: db, Res: m, Norm: m.Norm}
 	var revealed string
 	srv, err := New(m, eng, 0, "", Actions{
-		Version:    "test",
-		OpenFile:   func(p string) error { return nil },
+		Version:  "test",
+		OpenFile: func(p string) error { return nil },
+		OpenAt: func(p, ext string, textLike bool, h openat.Hit) (string, error) {
+			return "跳到 " + ext + fmt.Sprint(textLike) + " " + h.Text + " " + h.Loc, nil
+		},
 		RevealFile: func(p string) error { revealed = p; return nil },
 		HideWindow: func() bool { return true },
 	})
@@ -180,6 +185,20 @@ func TestSearchAndOpenAPI(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(b), "\xef\xbb\xbf文件名,路径,扩展名") || strings.Count(string(b), "\r\n") != 2 ||
 		!strings.Contains(string(b), "合同.txt") || !strings.Contains(string(b), "违约金条款 axolotl") {
 		t.Fatalf("CSV 内容不对（%v）:\n%s", err, b)
+	}
+	// 打开到命中位置：设置里打开时（默认）带上命中位置，关掉时普通打开
+	var oa struct {
+		Note string `json:"note"`
+	}
+	if post("/api/open", `{"id":`+itoa(id)+`,"action":"open","hit":{"text":"axolotl","loc":"第1页"}}`, &oa) != 200 || oa.Note != "跳到 txttrue axolotl 第1页" {
+		t.Fatalf("%+v", oa)
+	}
+	cfg := srv.M.Config()
+	cfg.OpenAtHit = false
+	srv.M.SetConfig(cfg)
+	oa.Note = ""
+	if post("/api/open", `{"id":`+itoa(id)+`,"action":"open","hit":{"text":"axolotl"}}`, &oa) != 200 || oa.Note != "" {
+		t.Fatalf("关掉后：%+v", oa)
 	}
 	// 只接受索引里的文件 id，不接受任意路径
 	if post("/api/open", `{"id":999999,"action":"open"}`, nil) != 404 {

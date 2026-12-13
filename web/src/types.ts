@@ -47,6 +47,14 @@ export interface PreviewHit {
   loc?: string;
 }
 
+// 打开时要跳到的那处命中
+export interface OpenHit {
+  text: string;
+  loc?: string;
+  nth: number;
+  line: number;
+}
+
 export interface Preview {
   id: number;
   name: string;
@@ -253,6 +261,7 @@ export interface Config {
   synonymGroups: string[];
   synonymBlock: string[];
   pinyinNames: boolean;
+  openAtHit: boolean;
   workers: number;
   timeoutSec: number;
   legacyWorkers: number;

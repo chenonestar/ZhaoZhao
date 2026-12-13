@@ -127,6 +127,9 @@ func LegacyExts() []string {
 	return out
 }
 
+// LineBased 是否为按行提取的纯文本文件（提取出的第几行就是文件里的第几行，可以跳到行）。
+func LineBased(ext string) bool { return formats[strings.ToLower(ext)].h == hText }
+
 // IsImage 是否为图片（需要 OCR）。
 func IsImage(ext string) bool { return formats[ext].h == hImage }
 

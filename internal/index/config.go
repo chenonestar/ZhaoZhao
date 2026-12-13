@@ -35,6 +35,9 @@ type Config struct {
 	SynonymBlock []string `json:"synonymBlock"`
 	// PinyinNames：只输入字母时同时按拼音搜文件名（全拼、首字母都行）。
 	PinyinNames bool `json:"pinyinNames"`
+	// OpenAtHit：打开文件时跳到预览里当前那处命中（PDF 跳页、Word/WPS 查找、Excel 选中单元格、PPT 跳到幻灯片、
+	// 文本跳到行），做不到时普通打开并把命中的文字放进剪贴板。
+	OpenAtHit bool `json:"openAtHit"`
 
 	Workers       int  `json:"workers"`       // 提取并发数，0 表示 CPU 核心数的一半
 	TimeoutSec    int  `json:"timeoutSec"`    // 单文件提取超时
@@ -141,6 +144,7 @@ func DefaultConfig(dataDir string) Config {
 		SkipCloud:         true,
 		Simplify:          true,
 		PinyinNames:       true,
+		OpenAtHit:         true,
 		TimeoutSec:        60,
 		LegacyWorkers:     2,
 		OCREnabled:        true,

@@ -147,6 +147,7 @@ func main() {
 	act := server.Actions{
 		Version:    version,
 		OpenFile:   openFile,
+		OpenAt:     openAt,
 		RevealFile: revealFile,
 		ShowWindow: func() { _ = showOrLaunchUI(srv.URL()) },
 		HideWindow: hideUI,

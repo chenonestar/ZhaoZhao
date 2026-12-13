@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/chenonestar/zhaozhao/internal/index"
+	"github.com/chenonestar/zhaozhao/internal/openat"
 	"github.com/chenonestar/zhaozhao/internal/search"
 	"github.com/chenonestar/zhaozhao/internal/web"
 )
@@ -103,7 +104,9 @@ type HotkeyState struct {
 
 // Actions 抽象与操作系统相关的动作。
 type Actions struct {
-	OpenFile   func(path string) error // 用默认程序打开
+	OpenFile func(path string) error // 用默认程序打开
+	// OpenAt 打开文件并跳到命中位置，返回给用户看的说明；为 nil 时普通打开。
+	OpenAt     func(path, ext string, textLike bool, h openat.Hit) (string, error)
 	RevealFile func(path string) error // 打开所在文件夹并选中文件
 	ShowWindow func()                  // 呼出搜索窗口
 	HideWindow func() bool             // 隐藏搜索窗口，返回是否成功（失败时界面自行关闭）

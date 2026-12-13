@@ -14,8 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chenonestar/zhaozhao/internal/extract"
 	"github.com/chenonestar/zhaozhao/internal/index"
 	"github.com/chenonestar/zhaozhao/internal/logx"
+	"github.com/chenonestar/zhaozhao/internal/openat"
 	"github.com/chenonestar/zhaozhao/internal/search"
 	"github.com/chenonestar/zhaozhao/internal/store"
 )
@@ -475,8 +477,9 @@ func (s *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b struct {
-		ID     int64  `json:"id"`
-		Action string `json:"action"` // open | folder
+		ID     int64       `json:"id"`
+		Action string      `json:"action"` // open | folder
+		Hit    *openat.Hit `json:"hit"`    // 打开时跳到这处命中（预览里当前的那处）
 	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		writeErr(w, 400, err)
@@ -499,6 +502,7 @@ func (s *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, err)
 		return
 	}
+	note := ""
 	switch b.Action {
 	case "folder":
 		err = s.Actions.RevealFile(p)
@@ -511,17 +515,25 @@ func (s *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 			var tmp string
 			tmp, err = s.Actions.OpenInner(p, f.Inner)
 			if err == nil {
-				err = s.Actions.OpenFile(tmp)
+				note, err = s.open(tmp, f, b.Hit)
 			}
 		} else {
-			err = s.Actions.OpenFile(p)
+			note, err = s.open(p, f, b.Hit)
 		}
 	}
 	if err != nil {
 		writeErr(w, 500, err)
 		return
 	}
-	writeJSON(w, map[string]any{"ok": true, "path": p, "readOnlyCopy": f.Inner != "" && b.Action != "folder"})
+	writeJSON(w, map[string]any{"ok": true, "path": p, "readOnlyCopy": f.Inner != "" && b.Action != "folder", "note": note})
+}
+
+// open 打开文件；给了命中位置、设置里打开了「打开到命中位置」时跳过去（F-RES-09）。返回给用户看的说明。
+func (s *Server) open(path string, f *store.File, hit *openat.Hit) (string, error) {
+	if hit == nil || s.Actions.OpenAt == nil || !s.M.Config().OpenAtHit {
+		return "", s.Actions.OpenFile(path)
+	}
+	return s.Actions.OpenAt(path, f.Ext, extract.LineBased(f.Ext), *hit)
 }
 
 // excludeFiles 把失败文件加入排除规则并从索引移除（F-BG-11）。

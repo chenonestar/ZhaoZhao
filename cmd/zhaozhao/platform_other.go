@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/chenonestar/zhaozhao/internal/index"
+	"github.com/chenonestar/zhaozhao/internal/openat"
 	"github.com/chenonestar/zhaozhao/internal/server"
 )
 
@@ -60,3 +61,6 @@ func runShell(c *shellCtx, started time.Time) {
 	signal.Notify(s, syscall.SIGHUP)
 	<-stop
 }
+
+// openAt 只有 Windows 版能跳到命中位置；其他系统普通打开。
+func openAt(path, ext string, textLike bool, h openat.Hit) (string, error) { return "", openFile(path) }

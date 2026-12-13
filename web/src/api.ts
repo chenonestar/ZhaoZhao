@@ -1,5 +1,5 @@
 import type {
-  About, BigPageState, Config, FailedFilter, FailedPage, FailedSummary, FsListing, DiagState, FailedFolders, HotkeyState, LegacyTestState, Notice, OCRBenchInfo, OCRTestState, SpaceDetail, Preview, Saved, SearchOpts, SearchResponse, Status,
+  About, OpenHit, BigPageState, Config, FailedFilter, FailedPage, FailedSummary, FsListing, DiagState, FailedFolders, HotkeyState, LegacyTestState, Notice, OCRBenchInfo, OCRTestState, SpaceDetail, Preview, Saved, SearchOpts, SearchResponse, Status,
 } from "./types";
 
 export class ApiError extends Error {
@@ -45,7 +45,8 @@ export const api = {
   blockSynonym: (word: string, alt: string) => post("/api/synonyms/block", { word, alt }),
   preview: (id: number, q: string, o: SearchOpts) =>
     call<Preview>(`/api/preview?${qs({ id, q, scope: o.scope, fuzzy: o.fuzzy, cs: o.cs, syn: o.syn ? undefined : "0" })}`),
-  open: (id: number, action: "open" | "folder") => post<{ ok: boolean; readOnlyCopy?: boolean }>("/api/open", { id, action }),
+  open: (id: number, action: "open" | "folder", hit?: OpenHit) =>
+    post<{ ok: boolean; readOnlyCopy?: boolean; note?: string }>("/api/open", { id, action, hit }),
   status: () => call<Status>("/api/status"),
   checkComponents: () => post("/api/components/check"),
   hotkey: () => call<HotkeyState>("/api/hotkey"),

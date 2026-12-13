@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import type { Notice, Preview as PV, Result, Saved, SearchOpts, Status, SynUse } from "./types";
+import type { Notice, OpenHit, Preview as PV, Result, Saved, SearchOpts, Status, SynUse } from "./types";
 import { ResultList } from "./ResultList";
 import { Preview } from "./Preview";
 import { Manage } from "./Manage";
@@ -20,6 +20,22 @@ function loadOpts(): SearchOpts {
 }
 
 type Tab = "index" | "failed" | "settings" | "help" | "about";
+
+// openHit 取预览里当前那处命中，打开文件时跳过去：命中的原文、位置标记、同样的文字在它前面出现过几次
+// （Word 里查找第几处）、第几行（文本文件）。只有文件名命中时不跳。
+function openHit(r: Result, pv: PV | null, hitIdx: number): OpenHit | undefined {
+  if (!pv || pv.id !== r.id || pv.hits.length === 0) return undefined;
+  const h = pv.hits[Math.min(hitIdx, pv.hits.length - 1)];
+  const cps = Array.from(pv.text);
+  const text = cps.slice(h.s, h.e).join("");
+  const before = cps.slice(0, h.s).join("");
+  const low = before.toLowerCase(), t = text.toLowerCase();
+  let nth = 0;
+  for (let i = low.indexOf(t); t && i >= 0; i = low.indexOf(t, i + t.length)) nth++;
+  let line = 1;
+  for (const c of before) if (c === "\n") line++;
+  return { text, loc: h.loc, nth, line };
+}
 
 export function App() {
   const [query, setQuery] = useState("");
@@ -145,12 +161,13 @@ export function App() {
   const doOpen = useCallback(async (r: Result | null, action: "open" | "folder") => {
     if (!r) return;
     try {
-      const res = await api.open(r.id, action);
-      setMsg(res.readOnlyCopy ? "已解出到临时目录并打开：这是只读副本，修改不会写回原压缩包或邮件。" : "");
+      const res = await api.open(r.id, action, action === "open" ? openHit(r, pv, hitIdx) : undefined);
+      const notes = [res.readOnlyCopy ? "已解出到临时目录并打开：这是只读副本，修改不会写回原压缩包或邮件。" : "", res.note ?? ""];
+      setMsg(notes.filter(Boolean).join(" "));
     } catch (e: any) {
       setMsg(e.message);
     }
-  }, []);
+  }, [pv, hitIdx]);
 
   // 键盘操作
   useEffect(() => {

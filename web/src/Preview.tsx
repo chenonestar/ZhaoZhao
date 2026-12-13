@@ -51,7 +51,7 @@ export function Preview({ result, data, loading, hitIdx, setHitIdx, onOpen, msg 
         <div className="pv-title" title={result.path}>{result.name}</div>
         <div className="pv-path">{result.path}</div>
         <div className="pv-actions">
-          <button onClick={() => onOpen("open")} title="Enter">打开</button>
+          <button onClick={() => onOpen("open")} title={n > 0 ? "Enter：打开并跳到当前这处命中（可以在设置里关掉跳转）" : "Enter"}>打开</button>
           <button onClick={() => onOpen("folder")} title="Ctrl+Enter">打开所在文件夹</button>
           <button onClick={() => { copyText(result.path); flash("已复制路径"); }} title="Ctrl+C">复制路径</button>
           <button
