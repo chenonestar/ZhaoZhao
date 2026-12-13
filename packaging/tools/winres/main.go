@@ -194,7 +194,7 @@ func versionInfo(v string, n [4]uint16) []byte {
 		{"FileDescription", "找找 文件全文搜索"},
 		{"FileVersion", v},
 		{"InternalName", "zhaozhao"},
-		{"LegalCopyright", "找找 ZhaoZhao"},
+		{"LegalCopyright", "找找 ZhaoZhao，作者 cyx_98"},
 		{"OriginalFilename", "zhaozhao.exe"},
 		{"ProductName", "找找"},
 		{"ProductVersion", v},

@@ -42,6 +42,8 @@ export function App() {
   const [saved, setSaved] = useState<Saved[]>([]);
   const [showHist, setShowHist] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const [exportMsg, setExportMsg] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
   const ranQuery = useRef("");
@@ -274,7 +276,18 @@ export function App() {
             {error ? <span className="error">{error}</span> : query.trim()
               ? <span>{loading && results.length === 0 ? "搜索中…" : `共 ${total} 个结果 · ${elapsed} 毫秒`}{note && <em className="warn"> · {note}</em>}</span>
               : <span className="dim">在上方输入要查找的文字</span>}
+            {query.trim() && !error && total > 0 && (
+              <button className="headbtn" disabled={exporting} title="把全部结果（最多 10 万条）按当前排序导出成 Excel 能打开的 CSV 表格"
+                onClick={() => {
+                  setExporting(true); setExportMsg("");
+                  api.exportSearch(ranQuery.current || query, opts)
+                    .then((r) => setExportMsg(`已导出 ${r.count} 条${r.total > r.count ? `（共 ${r.total} 条，只导出前 ${r.count} 条）` : ""}${r.lite > 0 ? `，第 ${r.count - r.lite + 1} 条起没有摘要` : ""}：${r.path}`))
+                    .catch((e) => setExportMsg("导出失败：" + e.message))
+                    .finally(() => setExporting(false));
+                }}>{exporting ? "正在导出…" : "导出 CSV"}</button>
+            )}
           </div>
+          {exportMsg && <div className="listhead small dim" onClick={() => setExportMsg("")} title="点一下关闭">{exportMsg}</div>}
           <ResultList
             results={results}
             total={total}

@@ -32,6 +32,9 @@ import (
 
 var version = "0.2.20"
 
+// author 是作者，显示在「关于」里。
+const author = "cyx_98"
+
 // built 是打包日期（打包时用 -ldflags "-X main.built=2026-10-30" 写入）。
 var built = ""
 
@@ -158,7 +161,7 @@ func main() {
 		Hotkey:      currentHotkey,
 		About: func() map[string]any {
 			_, portable := os.Stat(filepath.Join(filepath.Dir(exe), "portable.flag"))
-			return map[string]any{"version": verText(), "built": built, "exe": exe, "dataDir": dataDir, "portable": portable == nil,
+			return map[string]any{"version": verText(), "author": author, "built": built, "exe": exe, "dataDir": dataDir, "portable": portable == nil,
 				"started": start, "pid": os.Getpid()}
 		},
 		OnFirstRequest: func(api bool) {

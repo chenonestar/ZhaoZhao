@@ -50,7 +50,10 @@ header { display: flex; gap: 8px; align-items: center; padding: 10px 14px; backg
 main { flex: 1; display: flex; min-height: 0; }
 .left { width: 46%; min-width: 320px; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--panel); }
 .right { flex: 1; min-width: 0; display: flex; }
-.listhead { padding: 7px 14px; border-bottom: 1px solid var(--line); font-size: 12.5px; min-height: 32px; }
+.listhead { padding: 7px 14px; border-bottom: 1px solid var(--line); font-size: 12.5px; min-height: 32px; display: flex; align-items: center; gap: 8px; }
+.listhead > span:first-child { flex: 1; }
+.listhead.small { min-height: 0; padding: 4px 14px; word-break: break-all; cursor: default; }
+.headbtn { font-size: 12px; padding: 1px 8px; flex: none; }
 .results { flex: 1; overflow: auto; position: relative; }
 .row { position: absolute; left: 0; right: 0; padding: 7px 14px; border-bottom: 1px solid var(--line); cursor: default; overflow: hidden; }
 .row:hover { background: var(--accent-weak); }

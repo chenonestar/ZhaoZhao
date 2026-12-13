@@ -35,6 +35,15 @@ $g.DrawString("合同编号 HT-2025-0888 已盖章", $font, [Drawing.Brushes]::B
 $g.DrawString("违约金为合同总额的百分之五", $font, [Drawing.Brushes]::Black, 30, 110)
 $bmp.Save("$samples\扫描件.png", [Drawing.Imaging.ImageFormat]::Png)
 $g.Dispose(); $bmp.Dispose()
+# 繁体字扫描件：认字模型 PP-OCRv6 的字表含繁体字，繁简体归一后用简体也能搜到
+$bmp = New-Object Drawing.Bitmap 900, 260
+$g = [Drawing.Graphics]::FromImage($bmp)
+$g.Clear([Drawing.Color]::White)
+$g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAlias
+$g.DrawString("會議記錄 檔案編號 TW-0921", $font, [Drawing.Brushes]::Black, 30, 30)
+$g.DrawString("貸款契約書經雙方簽署", $font, [Drawing.Brushes]::Black, 30, 110)
+$bmp.Save("$samples\繁体扫描件.png", [Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose(); $bmp.Dispose()
 
 [IO.File]::WriteAllText("$root\inner.txt", "压缩包里的内容 zipinner", $utf8)
 Compress-Archive -Path "$root\inner.txt" -DestinationPath "$samples\归档.zip"
@@ -83,6 +92,8 @@ try {
     Expect "内置解析不了的老格式（常驻 LibreOffice 转换）" "sylkcell" "*符号链接格式.xls"
     Expect "图片 OCR（英文数字）" "HT-2025-0888" "*扫描件.png"
     Expect "图片 OCR（中文）" "违约金" "*扫描件.png"
+    Expect "繁体字图片 OCR（繁体搜）" "會議記錄" "*繁体扫描件.png"
+    Expect "繁体字图片 OCR（简体搜）" "贷款契约书" "*繁体扫描件.png"
     Expect "压缩包内文件" "zipinner" "*归档.zip*inner.txt"
     $ocr = Search "HT-2025-0888" | Where-Object { $_.path -like "*扫描件.png" }
     if ($ocr -and -not $ocr[0].ocr) { $fail.Add("OCR 结果应带 OCR 标记") }

@@ -167,6 +167,20 @@ func TestSearchAndOpenAPI(t *testing.T) {
 	if post("/api/open", `{"id":`+itoa(id)+`,"action":"open"}`, &op) != 200 || op.Path != filepath.Join(docs, "合同.txt") {
 		t.Fatalf("%+v", op)
 	}
+	// 导出搜索结果为 CSV
+	var ex struct {
+		Path  string `json:"path"`
+		Count int    `json:"count"`
+		Total int    `json:"total"`
+	}
+	if post("/api/search/export", `{"q":"axolotl"}`, &ex) != 200 || ex.Count != 1 || ex.Total != 1 || !strings.Contains(filepath.Base(ex.Path), "axolotl") {
+		t.Fatalf("导出: %+v", ex)
+	}
+	b, err := os.ReadFile(ex.Path)
+	if err != nil || !strings.HasPrefix(string(b), "\xef\xbb\xbf文件名,路径,扩展名") || strings.Count(string(b), "\r\n") != 2 ||
+		!strings.Contains(string(b), "合同.txt") || !strings.Contains(string(b), "违约金条款 axolotl") {
+		t.Fatalf("CSV 内容不对（%v）:\n%s", err, b)
+	}
 	// 只接受索引里的文件 id，不接受任意路径
 	if post("/api/open", `{"id":999999,"action":"open"}`, nil) != 404 {
 		t.Fatal("未知 id 应 404")

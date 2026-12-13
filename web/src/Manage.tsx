@@ -874,6 +874,7 @@ function AboutTab({ status }: { status: Status | null }) {
   if (!a) return <div className="dim">正在读取…</div>;
   const rows: [string, string][] = [
     ["版本", a.version + (a.built ? `（${a.built} 打包）` : "")],
+    ["作者", a.author ?? "cyx_98"],
     ["类型", a.portable ? "便携版（索引放在程序文件夹里的 data 文件夹）" : "安装版"],
     ["程序位置", a.exe ?? ""],
     ["数据位置", a.dataDir ?? ""],

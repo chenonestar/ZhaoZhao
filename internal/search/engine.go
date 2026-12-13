@@ -40,6 +40,8 @@ type Params struct {
 	Fuzzy         bool   `json:"fuzzy"`         // 全局模糊开关
 	CaseSensitive bool   `json:"caseSensitive"` // 正则区分大小写
 	MaxVerify     int    `json:"-"`
+	// LiteFrom 大于 0 时，结果页中第 LiteFrom 条起不读文本、不生成片段（导出大量结果时用）。
+	LiteFrom int `json:"-"`
 }
 
 // Result 是结果列表里的一项。
@@ -135,8 +137,8 @@ func (e *Engine) searchFast(ctx context.Context, ast query.Node, p Params, o nor
 	if hi > len(cands) {
 		hi = len(cands)
 	}
-	for _, c := range cands[lo:hi] {
-		resp.Results = append(resp.Results, e.render(ast, p, o, now, c))
+	for i, c := range cands[lo:hi] {
+		resp.Results = append(resp.Results, e.renderAt(ast, p, o, now, c, i))
 	}
 	resp.ElapsedMs = time.Since(start).Milliseconds()
 	return resp, ctx.Err()
@@ -289,8 +291,8 @@ func (e *Engine) Search(ctx context.Context, p Params) (*Response, error) {
 	}
 	page := cands[p.Offset:end]
 	resp.Results = make([]Result, 0, len(page))
-	for _, c := range page {
-		resp.Results = append(resp.Results, e.render(ast, p, o, now, c))
+	for i, c := range page {
+		resp.Results = append(resp.Results, e.renderAt(ast, p, o, now, c, i))
 	}
 	resp.ElapsedMs = time.Since(start).Milliseconds()
 	return resp, nil
@@ -409,11 +411,23 @@ func sortCands(cs []*cand, by string) {
 	})
 }
 
-// render 为一页中的结果加载文本，生成片段与命中数。
-func (e *Engine) render(ast query.Node, p Params, o norm.Options, now time.Time, c *cand) Result {
-	r := Result{ID: c.ID, Name: c.Name, Ext: c.Ext, Kind: c.Kind, Path: c.path, Size: c.Size, MTime: c.MTime,
+// renderAt 渲染结果页中的第 i 条：设了 LiteFrom 且 i 超过它时只填文件信息。
+func (e *Engine) renderAt(ast query.Node, p Params, o norm.Options, now time.Time, c *cand, i int) Result {
+	if p.LiteFrom > 0 && i >= p.LiteFrom {
+		return c.result()
+	}
+	return e.render(ast, p, o, now, c)
+}
+
+func (c *cand) result() Result {
+	return Result{ID: c.ID, Name: c.Name, Ext: c.Ext, Kind: c.Kind, Path: c.path, Size: c.Size, MTime: c.MTime,
 		State: c.State, Err: c.Err, OCR: c.OCR, Online: c.online, VolLabel: c.volLabel, Score: c.score, Hits: c.hits,
 		Dups: c.dups, Fuzzy: c.fuzzy}
+}
+
+// render 为一页中的结果加载文本，生成片段与命中数。
+func (e *Engine) render(ast query.Node, p Params, o norm.Options, now time.Time, c *cand) Result {
+	r := c.result()
 	var t *store.Text
 	has := false
 	if c.State == store.StateDone || c.TextLen > 0 {

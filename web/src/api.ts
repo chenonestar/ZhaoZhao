@@ -40,6 +40,8 @@ function qs(o: Record<string, string | number | boolean | undefined>): string {
 export const api = {
   search: (q: string, o: SearchOpts, offset: number, limit: number, signal?: AbortSignal) =>
     call<SearchResponse>(`/api/search?${qs({ q, scope: o.scope, sort: o.sort, fuzzy: o.fuzzy, cs: o.cs, offset, limit })}`, { signal }),
+  exportSearch: (q: string, o: SearchOpts) =>
+    post<{ path: string; count: number; total: number; lite: number }>("/api/search/export", { q, scope: o.scope, sort: o.sort, fuzzy: !!o.fuzzy, cs: !!o.cs }),
   preview: (id: number, q: string, o: SearchOpts) =>
     call<Preview>(`/api/preview?${qs({ id, q, scope: o.scope, fuzzy: o.fuzzy, cs: o.cs })}`),
   open: (id: number, action: "open" | "folder") => post<{ ok: boolean; readOnlyCopy?: boolean }>("/api/open", { id, action }),

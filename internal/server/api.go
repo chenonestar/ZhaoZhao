@@ -16,6 +16,7 @@ import (
 
 	"github.com/chenonestar/zhaozhao/internal/index"
 	"github.com/chenonestar/zhaozhao/internal/logx"
+	"github.com/chenonestar/zhaozhao/internal/search"
 	"github.com/chenonestar/zhaozhao/internal/store"
 )
 
@@ -245,6 +246,28 @@ func (s *Server) routes(mux *http.ServeMux) {
 			_ = s.Actions.RevealFile(p)
 		}
 		return map[string]any{"path": p, "count": n}, nil
+	}))
+	// 导出搜索结果为 CSV（F-RES-11）：写到数据文件夹的「导出」里，并在资源管理器里选中
+	h("/api/search/export", s.post(func(r *http.Request) (any, error) {
+		var b struct {
+			Q     string `json:"q"`
+			Scope string `json:"scope"`
+			Sort  string `json:"sort"`
+			Fuzzy bool   `json:"fuzzy"`
+			CS    bool   `json:"cs"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		p, info, err := s.exportSearch(r, search.Params{Query: b.Q, Scope: b.Scope, Sort: b.Sort, Fuzzy: b.Fuzzy, CaseSensitive: b.CS})
+		if err != nil {
+			return nil, err
+		}
+		log.Printf("导出搜索结果 %d 行（共 %d 个结果）：%s", info.Count, info.Total, logx.P(p))
+		if s.Actions.RevealFile != nil {
+			_ = s.Actions.RevealFile(p)
+		}
+		return map[string]any{"path": p, "count": info.Count, "total": info.Total, "lite": info.Lite}, nil
 	}))
 	// 排除所在文件夹（失败列表、搜索结果）：加入排除规则，文件夹里的文件立即移出索引
 	h("/api/exclude/folders", s.post(func(r *http.Request) (any, error) {
@@ -634,4 +657,50 @@ func (s *Server) handleFS(w http.ResponseWriter, r *http.Request) {
 func problemFilter(q url.Values) store.ProblemFilter {
 	root, _ := strconv.ParseInt(q.Get("root"), 10, 64)
 	return store.ProblemFilter{Cat: q.Get("cat"), Ext: q.Get("ext"), Q: q.Get("q"), Root: root, Dir: q.Get("dir")}
+}
+
+// exportSearch 把搜索结果写成 CSV，返回文件路径。
+func (s *Server) exportSearch(r *http.Request, p search.Params) (string, search.ExportInfo, error) {
+	dir := filepath.Join(s.M.DataDir, "导出")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", search.ExportInfo{}, err
+	}
+	path := filepath.Join(dir, fmt.Sprintf("搜索结果_%s_%s.csv", exportName(p.Query), time.Now().Format("20060102-150405")))
+	f, err := os.Create(path)
+	if err != nil {
+		return "", search.ExportInfo{}, err
+	}
+	info, err := s.Engine.ExportCSV(r.Context(), p, f)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(path)
+		return "", info, err
+	}
+	return path, info, nil
+}
+
+// exportName 把查询词变成可以放进文件名的一小段。
+func exportName(q string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range strings.TrimSpace(q) {
+		if n >= 20 {
+			b.WriteString("…")
+			break
+		}
+		switch {
+		case strings.ContainsRune(`\/:*?"<>|`, r) || r < 0x20:
+			r = '_'
+		case r == ' ' || r == '\t':
+			r = ' '
+		}
+		b.WriteRune(r)
+		n++
+	}
+	if s := strings.TrimSpace(b.String()); s != "" {
+		return s
+	}
+	return "全部"
 }
