@@ -3,8 +3,9 @@
 Windows 单机全文检索工具：对本机硬盘、移动硬盘和网络映射盘上 1 万～10 万个文件建立内容索引，输入关键词即可看到命中位置的上下文。
 需求见 [`找找-软件需求说明.html`](找找-软件需求说明.html)。
 
-- 覆盖文本、代码、Office（含 .doc/.xls/.ppt 与 WPS）、PDF、扫描件和图片（OCR）、压缩包、邮件。
-- 关键词、短语、布尔、`NEAR/n`、正则（RE2）、模糊匹配、元数据过滤。
+- 覆盖文本、代码、Office（含 .doc/.xls/.ppt 与 WPS，以及文件里贴的图片）、PDF、扫描件和图片（OCR，含繁体）、压缩包、
+  邮件（含 Outlook 的 .pst/.ost）。
+- 关键词、短语、布尔、`NEAR/n`、正则（RE2）、模糊匹配、同义词、拼音搜文件名、元数据过滤。
 - 移动硬盘拔掉后仍可搜索，打开时提示需要接入哪块盘；重新接入后自动增量对账。
 - 所有数据只存本机，不联网。
 
@@ -97,7 +98,7 @@ iscc packaging\zhaozhao.iss
 | `.github/workflows/ocr-component.yml` | 改动 `packaging/rapidocr` | 只编译修好线程设置的 OCR 组件并和原版比较（改组件时快速看结果） |
 | `.github/workflows/release.yml` | 推送 `v*` 标签；或提交信息里带 `[release vX.Y.Z]` | 调用完整版构建，并发布完整版 zip、安装包、精简版 zip 到 GitHub Release |
 
-发布版本：`git tag v0.2.20 && git push origin v0.2.20`，或在推送的提交信息里写 `[release v0.2.20]`（GitHub 会在该提交上创建标签）。**完整版自带 LibreOffice、OCR 和 PDFium 组件**；精简版（主程序 + PDFium）需要按 `components\README.txt` 自行放入 LibreOffice 和 OCR。
+发布版本：`git tag v0.2.21 && git push origin v0.2.21`，或在推送的提交信息里写 `[release v0.2.21]`（GitHub 会在该提交上创建标签）。**完整版自带 LibreOffice、OCR 和 PDFium 组件**；精简版（主程序 + PDFium）需要按 `components\README.txt` 自行放入 LibreOffice 和 OCR。
 
 ### 组件
 
@@ -165,7 +166,7 @@ ZHAOZHAO_SCALE=100000 go test ./internal/search -run TestScale -v -timeout 40m
 | OCR | RapidOCR（PaddleOCR 模型，CPU）经管道协议接入：简体中文 + 英文识别正确，包括 jpg/png/bmp/webp、多页 LZW TIFF、扫描 PDF（逐页）。每张约 1 秒量级（Linux 云主机，含常驻进程摊销），**未做大样本准确率评测**。每个进程的线程数用 `--numThread` 指定；0.2.3 起在每台电脑上用随包的 A4 扫描样张实测选择「进程数 × 线程数」（`zhaozhao --ocr-bench 结果.txt` 可单独运行）；0.2.4 起按实测的每线程效率估算各种搭配，线程预算减半时也用满，有超线程的电脑还比较用上全部逻辑处理器的搭配。4 核云主机上实测每分钟页数：1 个进程 × 4 线程 16、2×2 20、4×1 26；只用 2 个核时 1×2 11、2×1 13；线程总数超过核心数反而变慢（8×4 只有 8）。Windows 测试机（2 核）上用随包的 RapidOCR-json 实测：2×1 每分钟 17.5 页、1×2 14.0 页，每个 OCR 进程连同它的解析进程约 400 MB；完整版打包流程每次都跑一遍。 |
 | PDF | 0.2.0 起用 PDFium（运行时加载 DLL，不需要 cgo）提取文字层；扫描页整页渲染成 200 dpi 灰度图再 OCR，JBIG2、JPEG 2000、CCITT 等格式都能识别（已用 JPEG 2000 扫描页验证）。没有 PDFium 时退回 `ledongthuc/pdf` + `pdfcpu`。 |
 | 压缩包 | zip（含 GBK 文件名）、7z（含加密头检测）、tar/gz/tgz 已验证；rar（`nwaples/rardecode`）因没有样本**未验证**。内部文件逐个读取、用完即删，不会整体解压到磁盘。0.2.2 起 zip 条目支持 Deflate64（自带解码器，由标准库 flate 改写，与 Python inflate64 逐字节核对）、BZip2、LZMA、zstd、xz；PPMd 写明不支持。 |
-| 邮件 | eml（RFC2047 主题、GB2312+base64 正文、附件）、mbox 已验证；`.msg`（`mscfb`）按文件格式实现但**没有真实样本，未验证**；pst/ost（P2）未实现。 |
+| 邮件 | eml（RFC2047 主题、GB2312+base64 正文、附件）、mbox 已验证；`.msg`（`mscfb`）按文件格式实现但**没有真实样本，未验证**。pst/ost（0.2.21）用 `mooijtech/go-pst` 读文件结构、属性自己读，在 go-pst 自带的公开样本上验证（Unicode 格式的 Enron 邮箱 29 MB：2178 封邮件、168 个附件，0.9 秒，约 30 MB 内存；ANSI 格式样本）；ANSI 格式的中文按代码页解码只有单元测试，**没有中文真实样本**。 |
 
 ## 需求覆盖
 
@@ -199,7 +200,9 @@ ZHAOZHAO_SCALE=100000 go test ./internal/search -run TestScale -v -timeout 40m
 | rar（P1） | ⚠ | 代码已写，无样本 |
 | eml / mbox（P1） | ✅ | 附件、邮件内嵌邮件逐层展开；预览显示主题/发件人/收件人/日期 |
 | msg（P1） | ⚠ | 代码已写，无样本 |
-| pst/ost（P2）、Office 内嵌图片 OCR（P2）、繁体 OCR（P2） | ❌ | |
+| pst/ost（P2） | 🟡 | 每封邮件（「文件夹/主题」，带发件人、收件人、时间）和附件按子项索引，打开邮件时拼成 .eml；不受大小上限。Outlook 开着时独占数据文件：读不了的每小时再试，上次读出的邮件照样能搜到；读的时候 Outlook 启动了就立刻松开文件；变了的等 30 分钟没再变、离上次提取 6 小时以上再重读。「高度加密」的读不了。没有中文真实样本 |
+| Office 内嵌图片 OCR（P2） | ✅ | docx/xlsx/pptx、ODF 按关系文件取正文、各张幻灯片、各个工作表的图片；doc/xls/ppt、WPS 取 OfficeArt 里的 JPEG/PNG/位图/TIFF。小图标、矢量图、重复的图不认；文字先进索引，图片排到 OCR 队列；以前索引的可在设置里先数、确认后再识别；命中位置标「图片 N」「幻灯片 N 图片」等 |
+| 繁体 OCR（P2） | ✅ | 认字模型认得繁体字，入库时繁→简归一，繁体、简体都能搜到；完整版冒烟测试含繁体扫描件 |
 | 打开容器内文件 | ✅ | 解到临时目录用默认程序打开，提示只读副本，退出时清理 |
 
 ### 搜索（第 5 节）
@@ -213,16 +216,17 @@ ZHAOZHAO_SCALE=100000 go test ./internal/search -run TestScale -v -timeout 40m
 | 正则 | ✅ | RE2，不支持反向引用和环视（帮助里已写明）；有汉字字面量时走索引预筛 |
 | 排序、边输入边搜索（防抖 200 ms，正则需回车） | ✅ | |
 | 搜索历史、常用搜索、高级搜索面板 | ✅ | |
-| 同义词、拼音（P2） | ❌ | |
+| 同义词（P2） | ✅ | 内置《同义词词林扩展版》约 8000 组（只用同义组、2～4 字的词），可补充、可逐个去掉；只命中同义词的结果排在后面并标注 |
+| 拼音（P2） | ✅ | 只输入字母时同时按拼音找文件名：全拼、首字母、混写，多音字每种读音都算，最后一个字可只输入一部分；排在后面并标注 |
 
 ### 结果与交互（第 6 节）
 
 | 编号 | 状态 | 说明 |
 |---|---|---|
 | F-RES-01～08 | ✅ | 列表字段、前 3 处上下文（±40 字）、OCR/离线标记、虚拟滚动、预览高亮与跳转、位置信息、打开/打开所在文件夹/复制路径/复制片段 |
-| F-RES-09 打开到命中位置 | ❌ | 未做（P1） |
+| F-RES-09 打开到命中位置 | ⚠ | 按默认程序跳到当前那处命中：PDF 跳页（Acrobat、福昕、SumatraPDF、Edge、Chrome、Firefox），Word/WPS 文字查找第几处，Excel/WPS 表格选中单元格，PowerPoint/WPS 演示跳到幻灯片，Notepad++、VS Code 等跳到行；做不到时普通打开并把命中的文字放进剪贴板。CI 上测了命令行的拼法和默认程序的识别，**各程序里实际跳转需在真实桌面验证** |
 | F-RES-10 相同文件合并 | ✅ | 按内容哈希；快速路径下总数可能略多于实际（跨窗口的重复未合并） |
-| F-RES-11 导出 CSV（P2） | ❌ | |
+| F-RES-11 导出 CSV（P2） | ✅ | 最多 10 万条，前 5000 条带命中位置和摘要；UTF-8 带 BOM（Excel 直接打开不乱码） |
 | 托盘、全局快捷键（默认不开启，设置里录入、即时生效）、Esc 隐藏 | ⚠ | Windows 专有代码；托盘菜单需真人点击验证 |
 | 键盘操作、浅色/深色主题 | ✅ | |
 

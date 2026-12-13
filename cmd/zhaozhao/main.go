@@ -30,7 +30,7 @@ import (
 	"github.com/chenonestar/zhaozhao/internal/worker"
 )
 
-var version = "0.2.20"
+var version = "0.2.21"
 
 // author 是作者，显示在「关于」里。
 const author = "cyx_98"
