@@ -27,6 +27,11 @@ type Options struct {
 	// BigPageCheck 为真时 PDF 不识别，只数需要 OCR 的页里有几页是大幅面（结果的 BigPages）：0.2.12 及以前识别的
 	// 文件，大幅面页缩小了找文字，找出来重新识别。
 	BigPageCheck bool `json:"bigPageCheck,omitempty"`
+	// OfficeImages 为真时也认 Office 文件里的图片（officeimg.go）：没有 OCR 组件时只数有几张值得认的图，有图时 NeedOCR。
+	OfficeImages bool `json:"officeImages,omitempty"`
+	// ImageCheck 为真时不提取，只数 Office 文件里有几张值得认的图（结果的 OCRPages）：0.2.20 及以前索引的
+	// Office 文件，找出有图的排进 OCR 队列。
+	ImageCheck bool `json:"imageCheck,omitempty"`
 	// OCRShare 是多个 OCR 进程一起认同一个 PDF 时的共享目录；OCRHelper 为真时这个进程是帮手（见 ocrshare.go）。
 	OCRShare  string `json:"ocrShare,omitempty"`
 	OCRHelper bool   `json:"ocrHelper,omitempty"`
@@ -87,6 +92,9 @@ func Extract(p, ext string, opt Options) (res doc.Result) {
 		return extractPDF(p, opt)
 	}
 	f, known := formats[ext]
+	if opt.ImageCheck { // 只数 Office 文件里的图片，不提取
+		return countOfficeImages(p, ext, f.h)
+	}
 	if !known || f.h == hNone {
 		if !known && opt.SniffUnknown {
 			head, err := readHead(p, 8192)
@@ -106,7 +114,7 @@ func Extract(p, ext string, opt Options) (res doc.Result) {
 		if !names["WordDocument"] && !names["Workbook"] && !names["Book"] && !names["PowerPoint Document"] {
 			return extractEncryptedOOXML(p, fam)
 		}
-		return extractLegacyAny(p, fam, opt)
+		return withOfficeImages(p, fam, hLegacy, extractLegacyAny(p, fam, opt), opt)
 	}
 	switch f.h {
 	case hText:
@@ -124,17 +132,17 @@ func Extract(p, ext string, opt Options) (res doc.Result) {
 		}
 		return doc.Result{Status: doc.StatusOK, Text: xmlText(raw), LineBased: true}
 	case hDocx:
-		return extractDocx(p)
+		return withOfficeImages(p, ext, hDocx, extractDocx(p), opt)
 	case hXlsx:
-		return extractXlsx(p)
+		return withOfficeImages(p, ext, hXlsx, extractXlsx(p), opt)
 	case hPptx:
-		return extractPptx(p)
+		return withOfficeImages(p, ext, hPptx, extractPptx(p), opt)
 	case hODF:
-		return extractODF(p)
+		return withOfficeImages(p, ext, hODF, extractODF(p), opt)
 	case hPDF:
 		return extractPDF(p, opt)
 	case hLegacy:
-		return extractLegacyAny(p, ext, opt)
+		return withOfficeImages(p, ext, hLegacy, extractLegacyAny(p, ext, opt), opt)
 	case hImage:
 		return extractImage(p, ext, opt)
 	case hZip, hEML, hMbox, hMSG:

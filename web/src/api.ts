@@ -1,5 +1,5 @@
 import type {
-  About, OpenHit, BigPageState, Config, FailedFilter, FailedPage, FailedSummary, FsListing, DiagState, FailedFolders, HotkeyState, LegacyTestState, Notice, OCRBenchInfo, OCRTestState, SpaceDetail, Preview, Saved, SearchOpts, SearchResponse, Status,
+  About, OpenHit, BigPageState, ImageCheckState, Config, FailedFilter, FailedPage, FailedSummary, FsListing, DiagState, FailedFolders, HotkeyState, LegacyTestState, Notice, OCRBenchInfo, OCRTestState, SpaceDetail, Preview, Saved, SearchOpts, SearchResponse, Status,
 } from "./types";
 
 export class ApiError extends Error {
@@ -59,6 +59,10 @@ export const api = {
   ocrBench: () => call<OCRBenchInfo>("/api/ocrbench"),
   rerunOCRBench: () => post("/api/ocrbench/rerun"),
   redoOCR: () => post<{ files: number }>("/api/ocr/redo"),
+  officeImages: () => call<ImageCheckState>("/api/ocr/officeimages"),
+  startOfficeImages: () => post("/api/ocr/officeimages/start"),
+  cancelOfficeImages: () => post("/api/ocr/officeimages/cancel"),
+  queueOfficeImages: () => post("/api/ocr/officeimages/queue"),
   bigPages: () => call<BigPageState>("/api/ocr/bigpages"),
   startBigPages: () => post("/api/ocr/bigpages/start"),
   cancelBigPages: () => post("/api/ocr/bigpages/cancel"),

@@ -45,6 +45,34 @@ $g.DrawString("貸款契約書經雙方簽署", $font, [Drawing.Brushes]::Black,
 $bmp.Save("$samples\繁体扫描件.png", [Drawing.Imaging.ImageFormat]::Png)
 $g.Dispose(); $bmp.Dispose()
 
+# Office 文件里的图片（0.2.21）：docx 里贴的扫描件；再用 LibreOffice 转成 doc（老格式里的图片按 BLIP 记录取出）
+$bmp = New-Object Drawing.Bitmap 900, 260
+$g = [Drawing.Graphics]::FromImage($bmp)
+$g.Clear([Drawing.Color]::White)
+$g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAlias
+$g.DrawString("贴进文档的报价单 QT-5566", $font, [Drawing.Brushes]::Black, 30, 30)
+$g.DrawString("运输保险由卖方负责", $font, [Drawing.Brushes]::Black, 30, 110)
+$png = New-Object IO.MemoryStream
+$bmp.Save($png, [Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose(); $bmp.Dispose()
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$docx = "$root\贴图文档.docx"
+$zip = [IO.Compression.ZipFile]::Open($docx, [IO.Compression.ZipArchiveMode]::Create)
+function Add-ZipText($name, $text) {
+    $w = New-Object IO.StreamWriter($zip.CreateEntry($name).Open(), $utf8)
+    $w.Write($text); $w.Dispose()
+}
+Add-ZipText "[Content_Types].xml" '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+Add-ZipText "_rels/.rels" '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
+Add-ZipText "word/_rels/document.xml.rels" '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>'
+Add-ZipText "word/document.xml" '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body><w:p><w:r><w:t>正文文字 docxbody</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:inline><wp:extent cx="5715000" cy="1651000"/><wp:docPr id="1" name="图片 1"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="image1.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5715000" cy="1651000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:body></w:document>'
+$entry = $zip.CreateEntry("word/media/image1.png").Open()
+$png.WriteTo($entry); $entry.Dispose()
+$zip.Dispose()
+Copy-Item $docx "$samples\贴图文档.docx"
+& $soffice --headless --convert-to doc --outdir $root $docx | Out-Host
+Move-Item "$root\贴图文档.doc" "$samples\贴图老格式.doc"
+
 [IO.File]::WriteAllText("$root\inner.txt", "压缩包里的内容 zipinner", $utf8)
 Compress-Archive -Path "$root\inner.txt" -DestinationPath "$samples\归档.zip"
 Get-ChildItem $samples | Format-Table Name, Length | Out-Host
@@ -94,6 +122,9 @@ try {
     Expect "图片 OCR（中文）" "违约金" "*扫描件.png"
     Expect "繁体字图片 OCR（繁体搜）" "會議記錄" "*繁体扫描件.png"
     Expect "繁体字图片 OCR（简体搜）" "贷款契约书" "*繁体扫描件.png"
+    Expect "Word 文件里的图片 OCR" "QT-5566" "*贴图文档.docx"
+    Expect "Word 文件里的图片 OCR（中文）" "运输保险" "*贴图文档.docx"
+    Expect "老格式 .doc 里的图片 OCR" "QT-5566" "*贴图老格式.doc"
     Expect "压缩包内文件" "zipinner" "*归档.zip*inner.txt"
     $ocr = Search "HT-2025-0888" | Where-Object { $_.path -like "*扫描件.png" }
     if ($ocr -and -not $ocr[0].ocr) { $fail.Add("OCR 结果应带 OCR 标记") }

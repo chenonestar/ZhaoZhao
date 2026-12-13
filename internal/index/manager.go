@@ -75,6 +75,7 @@ type Manager struct {
 	ltest   legacyTester   // 老格式测试
 	otest   ocrTester      // OCR 引擎对比
 	bigChk  bigPageChecker // 检查 0.2.12 及以前识别的 PDF 的大幅面页
+	imgChk  imageChecker   // 检查 0.2.20 及以前索引的 Office 文件里的图片
 	maint   maintState     // 后台整理索引库
 	ocrCfg  extract.OCRConfig
 	syn     synCache // 同义词表
@@ -217,6 +218,7 @@ func (m *Manager) SetConfig(c Config) error {
 	if old.LegacyLOOnly != c.LegacyLOOnly && m.ctx != nil {
 		m.syncLegacyQueue(c.LegacyLOOnly)
 	}
+
 	// 排除规则按内容比较（只改了某条规则的内容、条数没变，也要重新扫描）
 	if old.MaxTextMB != c.MaxTextMB || old.MaxOtherMB != c.MaxOtherMB || !slices.Equal(old.ExcludeDirNames, c.ExcludeDirNames) ||
 		!slices.Equal(old.ExcludePrefixes, c.ExcludePrefixes) || !slices.Equal(old.ExcludeGlobs, c.ExcludeGlobs) ||

@@ -44,7 +44,12 @@ var (
 	reSlide = regexp.MustCompile(`^幻灯片 (\d+)`)
 	reCell  = regexp.MustCompile(`^(.+)!([A-Z]{1,3}[0-9]{1,7})(（批注）)?$`)
 	reSheet = regexp.MustCompile(`^(.+)（批注或文本框）$`)
+	reImage = regexp.MustCompile(`(^| )图片( \d+)?$`)
 )
+
+// InImage 说明命中的文字是从文件里的图片上认出来的（位置标记「图片 3」「幻灯片 5 图片」「Sheet1 图片」）：
+// 在打开的程序里查找不到。
+func (h Hit) InImage() bool { return reImage.MatchString(h.Loc) }
 
 // Page 从位置标记里取页码（PDF），没有时为 0。
 func (h Hit) Page() int { return atoiMatch(rePage, h.Loc) }
@@ -92,6 +97,9 @@ func Decide(path, ext, app string, textLike bool, h Hit) Plan {
 	exe := strings.ToLower(filepath.Base(strings.ReplaceAll(app, `\`, "/")))
 	wps := isWPS(app)
 	plain := Plan{How: Plain}
+	if h.InImage() && !(slideExts[ext] && h.Slide() > 0) {
+		return plain // 图片上的字：普通打开（打开后的说明见 openAt）
+	}
 	switch {
 	case ext == "pdf":
 		return decidePDF(path, app, exe, h)

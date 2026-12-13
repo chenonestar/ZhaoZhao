@@ -57,6 +57,11 @@ func TestDecide(t *testing.T) {
 		{`D:\a.txt`, "txt", `C:\Windows\system32\NOTEPAD.EXE`, true, h, Plain, ""},
 		{`D:\a.csv`, "csv", `C:\Notepad++\notepad++.exe`, true, h, Run, `-n40 D:\a.csv`},
 		{`D:\a.csv`, "csv", `C:\Office16\EXCEL.EXE`, true, h, Script, "Excel.Application"},
+		// 图片上认出的字：Word、Excel 里查找不到，普通打开；PPT 还能跳到那张幻灯片
+		{`D:\a.docx`, "docx", `C:\Office16\WINWORD.EXE`, false, Hit{Text: "x", Loc: "图片 2"}, Plain, ""},
+		{`D:\a.xlsx`, "xlsx", `C:\Office16\EXCEL.EXE`, false, Hit{Text: "x", Loc: "Sheet1 图片"}, Plain, ""},
+		{`D:\a.pptx`, "pptx", `C:\Office16\POWERPNT.EXE`, false, Hit{Text: "x", Loc: "幻灯片 5 图片"}, Script, "PowerPoint.Application"},
+		{`D:\a.xlsx`, "xlsx", `C:\Office16\EXCEL.EXE`, false, Hit{Text: "x", Loc: "图片!B2"}, Script, "Excel.Application"},
 	}
 	for _, c := range cases {
 		p := Decide(c.path, c.ext, c.app, c.text, c.hit)

@@ -205,7 +205,7 @@ func CopyResult(tx *sql.Tx, src, dst int64, ftsText, nameFTS string) error {
 	}
 	defer since(&Times.Files, time.Now())
 	_, err := tx.Exec(`UPDATE files SET state=1, err='', text_id=?2, text_len=(SELECT text_len FROM files WHERE id=?1), ocr=(SELECT ocr FROM files WHERE id=?1),
-ocr_model=(SELECT ocr_model FROM files WHERE id=?1), indexed_at=?3 WHERE id=?4`,
+ocr_model=(SELECT ocr_model FROM files WHERE id=?1), img_check=(SELECT img_check FROM files WHERE id=?1), indexed_at=?3 WHERE id=?4`,
 		src, textID, time.Now().Unix(), dst)
 	return err
 }
@@ -243,7 +243,8 @@ func AttachText(tx *sql.Tx, dst int64, r *Recycled, hash, ftsText, nameFTS strin
 	if err := putFTS(tx, dst, ftsText, nameFTS); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE files SET state=1, err='', hash=?, text_id=?, text_len=?, ocr=?, indexed_at=? WHERE id=?`,
+	// 不知道这份文本认没认过 Office 文件里的图片（img_check=0：「检查 Office 文件里的图片」会再数一下）
+	if _, err := tx.Exec(`UPDATE files SET state=1, err='', hash=?, text_id=?, text_len=?, ocr=?, indexed_at=?, img_check=0 WHERE id=?`,
 		hash, r.TextID, r.TextLen, b2i(r.OCR), time.Now().Unix(), dst); err != nil {
 		return err
 	}

@@ -52,7 +52,11 @@ func defaultApp(ext string) string {
 	if r != 0 || n == 0 || int(n) > len(buf) {
 		return ""
 	}
-	return windows.UTF16ToString(buf[:n])
+	app := windows.UTF16ToString(buf[:n])
+	if strings.EqualFold(filepath.Base(app), "OpenWith.exe") {
+		return "" // 没有关联的程序：Windows 返回「选择打开方式」对话框
+	}
+	return app
 }
 
 // openAt 打开文件并跳到命中位置（F-RES-09），返回给用户看的说明。
@@ -80,6 +84,9 @@ func openAt(path, ext string, textLike bool, h openat.Hit) (string, error) {
 func plainOpen(path string, h openat.Hit) (string, error) {
 	if err := openFile(path); err != nil {
 		return "", err
+	}
+	if h.InImage() {
+		return "已打开。命中的文字在「" + h.Loc + "」上（图片里认出的字，在打开的程序里查找不到）。", nil
 	}
 	t := strings.TrimSpace(h.Text)
 	if t == "" {

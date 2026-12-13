@@ -299,12 +299,45 @@ func extractXlsx(p string) doc.Result {
 		return doc.Result{Status: doc.StatusFailed, Err: "不是有效的 Excel 文档"}
 	}
 	shared := readSharedStrings(zr)
-
-	type sheetRef struct{ name, rid string }
-	var sheets []sheetRef
-	d, c, err := newDecoder(wb)
+	sheets, err := xlsxSheetList(zr, wb)
 	if err != nil {
 		return doc.Result{Status: doc.StatusFailed, Err: err.Error()}
+	}
+	var b doc.Builder
+	for _, s := range sheets {
+		f := findPart(zr, s.part)
+		if f == nil {
+			continue
+		}
+		if err := readSheet(f, s.name, shared, &b); err != nil {
+			return doc.Result{Status: doc.StatusFailed, Err: err.Error()}
+		}
+		if cm := relTarget(zr, f.Name, "comments"); cm != nil {
+			readComments(cm, s.name, &b)
+		}
+	}
+	return doc.Result{Status: doc.StatusOK, Text: b.String(), Locs: b.Locs}
+}
+
+// xlsxSheet 是工作簿里的一个工作表：名称和部件路径。
+type xlsxSheet struct{ name, part string }
+
+// xlsxSheets 按工作簿里的顺序列出工作表。
+func xlsxSheets(zr *zip.ReadCloser) []xlsxSheet {
+	wb := findPart(zr, "xl/workbook.xml")
+	if wb == nil {
+		return nil
+	}
+	sheets, _ := xlsxSheetList(zr, wb)
+	return sheets
+}
+
+func xlsxSheetList(zr *zip.ReadCloser, wb *zip.File) ([]xlsxSheet, error) {
+	type sheetRef struct{ name, rid string }
+	var refs []sheetRef
+	d, c, err := newDecoder(wb)
+	if err != nil {
+		return nil, err
 	}
 	for {
 		tk, err := d.Token()
@@ -321,31 +354,21 @@ func extractXlsx(p string) doc.Result {
 					s.rid = a.Value
 				}
 			}
-			sheets = append(sheets, s)
+			refs = append(refs, s)
 		}
 	}
 	c.Close()
-	rels := readRels(zr, "xl/workbook.xml")
 	targets := map[string]string{}
-	if rels != nil {
+	if rels := readRels(zr, "xl/workbook.xml"); rels != nil {
 		for _, r := range rels.Rels {
 			targets[r.ID] = resolveTarget("xl/workbook.xml", r.Target)
 		}
 	}
-	var b doc.Builder
-	for _, s := range sheets {
-		f := findPart(zr, targets[s.rid])
-		if f == nil {
-			continue
-		}
-		if err := readSheet(f, s.name, shared, &b); err != nil {
-			return doc.Result{Status: doc.StatusFailed, Err: err.Error()}
-		}
-		if cm := relTarget(zr, f.Name, "comments"); cm != nil {
-			readComments(cm, s.name, &b)
-		}
+	out := make([]xlsxSheet, 0, len(refs))
+	for _, r := range refs {
+		out = append(out, xlsxSheet{name: r.name, part: targets[r.rid]})
 	}
-	return doc.Result{Status: doc.StatusOK, Text: b.String(), Locs: b.Locs}
+	return out, nil
 }
 
 func readSharedStrings(zr *zip.ReadCloser) []string {

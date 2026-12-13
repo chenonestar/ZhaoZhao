@@ -132,6 +132,7 @@ type prepared struct {
 	ocrPages int             // 需要 OCR 的页数（0 表示不改）
 	ocrModel string          // OCR 识别时用的认字模型（空表示不是 OCR 通道处理的）
 	ocrBig   bool            // 大幅面页用了大图找字（0.2.13 起的做法）
+	imgDone  bool            // 认过 Office 文件里的图片（或数过，有图时排到 OCR 队列）
 	children []*preparedChild
 	sent     time.Time // 交给写入协程的时间（统计等写入的时间）
 }
@@ -627,6 +628,7 @@ func (m *Manager) extractOptions(cfg Config, withOCR bool) extract.Options {
 	}
 	o.MaxTextBytes = int64(cfg.MaxTextMB) << 20
 	o.SniffUnknown = cfg.SniffUnknown
+	o.OfficeImages = cfg.OfficeImageOCR
 	if cfg.TimeoutSec > 0 {
 		o.Timeout = time.Duration(cfg.TimeoutSec) * time.Second
 	}
@@ -773,6 +775,14 @@ func (m *Manager) runJob(j *job) {
 		opts.OCR = m.ocrCfg.WithModel(extract.OCRModelWin) // 先快后准：先用 Windows 自带的 OCR，之后再重新识别
 	}
 	opts.LegacyMode = extract.LegacyNative // 内置解析不了的老格式文件返回 NeedConvert，排到老格式转换队列
+	if useOCR {
+		// 有图片的老格式 Office 文件：内置解析不了就当场转换。排回老格式转换队列的话，转换完又因为有图片排回
+		// OCR 队列，来回不停
+		opts.LegacyMode = extract.LegacyAuto
+		if cfg.LegacyLOOnly {
+			opts.LegacyMode = extract.LegacyLO
+		}
+	}
 	pool := m.Pool
 	t := worker.Timeouts{Total: opts.Timeout + 15*time.Second}
 	stage := "提取内容"
@@ -841,6 +851,7 @@ func (m *Manager) runJob(j *job) {
 	t2 := time.Now()
 	p := m.prepare(f, res)
 	p.ocrPages = ocrPages
+	p.imgDone = opts.OfficeImages && extract.OfficeImageExt(f.Ext)
 	if useOCR && (res.Status == doc.StatusOK || res.Status == doc.StatusNoContent) {
 		p.ocrModel = opts.OCR.Model()
 		p.ocrBig = !opts.OCR.SmallBigPages
@@ -1224,6 +1235,11 @@ func (m *Manager) writeOne(tx *sql.Tx, p *prepared) error {
 	}
 	if p.ocrPages > 0 || p.ocrModel != "" {
 		if err := store.SetOCRInfo(tx, f.ID, p.ocrPages, p.ocrModel, p.ocrBig); err != nil {
+			return err
+		}
+	}
+	if p.imgDone {
+		if err := store.SetImageChecked(tx, f.ID); err != nil {
 			return err
 		}
 	}

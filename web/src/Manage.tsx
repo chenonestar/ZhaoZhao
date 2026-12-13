@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import type { About, BigPageState, Config, DiagState, FailedFilter, FailedFolders, FailedItem, FailedSummary, HotkeyState, LegacyTestState, OCRBenchInfo, OCRTestState, ProblemCat, RootStatus, SlotStatus, SpaceDetail, Status } from "./types";
+import type { About, BigPageState, Config, ImageCheckState, DiagState, FailedFilter, FailedFolders, FailedItem, FailedSummary, HotkeyState, LegacyTestState, OCRBenchInfo, OCRTestState, ProblemCat, RootStatus, SlotStatus, SpaceDetail, Status } from "./types";
 import { copyText, fmtDuration, fmtSize, fmtTime, folderOf } from "./util";
 import { FolderPicker } from "./FolderPicker";
 import { Help } from "./Help";
@@ -632,6 +632,7 @@ function SettingsTab() {
       {num("legacyWorkers", "老格式转换并发数", "只用于内置解析读不了的老格式文件（LibreOffice 转换）", true)}
       {chk("legacyLOOnly", "老格式只用 LibreOffice 转换，不用内置解析（较慢；仅在内置解析结果有问题时使用）", true)}
       {chk("ocrEnabled", "识别图片和扫描 PDF 里的文字（OCR）", true)}
+      {chk("officeImageOCR", "也识别 Word、Excel、PPT、WPS 文件里的图片（贴进去的扫描件、截图）：有图的文件文字先进索引，再排到 OCR 队列认图片；小图标、矢量图、重复的图不认", true)}
       {num("ocrWorkers", "OCR 进程数", "0 = 自动（推荐）：在这台电脑上用样张实测，选出最快的进程数和每个进程的线程数（通常是每个 CPU 核心一个进程），进程数不超过内存允许的数量。手动设为 N 时，每个进程用「CPU 核心数 ÷ N」个线程", true)}
       <div className="field">
         <label className="field inline model-select"><span>认字模型</span>
@@ -658,6 +659,7 @@ function SettingsTab() {
       )}
       <OCRSpeed key={`${saved.ocrModel ?? ""}|${saved.ocrSmallText ? 1 : 0}`} />
       <BigPages />
+      <OfficeImages />
       <OCRTest />
       {chk("ocrHalfWhenActive", "你在用电脑时放慢建索引：OCR 只用一半核心，普通文件每处理完一个停一下。一般不需要开：建索引的进程本来就是低优先级，你的程序优先；开了建索引会慢很多", true)}
       {chk("pauseOnBattery", "使用电池时暂停 OCR 和格式转换", true)}
@@ -761,6 +763,46 @@ function BigPages() {
         ) : null}
       </div>
       {!st.running && st.total > 0 && <div className="small">上次检查：查了 {st.done} 个文件，{st.found} 个有大幅面页（共 {st.pages} 页），已重新排到 OCR 队列。</div>}
+      {(err || st.err) && <div className="error small">{err || st.err}</div>}
+    </div>
+  );
+}
+
+// 检查 Office 文件里的图片：以前索引的 Office 文件没认里面的图片。先数一下（不识别），确认后才排进 OCR 队列。
+function OfficeImages() {
+  const [st, setSt] = useState<ImageCheckState | null>(null);
+  const [err, setErr] = useState("");
+  const load = () => api.officeImages().then(setSt).catch(() => {});
+  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (!st?.running) return;
+    const t = setInterval(load, 1500);
+    return () => clearInterval(t);
+  }, [st?.running]);
+  if (!st || !st.on || (!st.running && st.candidates === 0 && st.files === 0 && st.queued === 0 && st.total === 0)) return null;
+  const run = (f: () => Promise<unknown>) => { setErr(""); f().then(load).catch((e) => setErr(e.message)); };
+  return (
+    <div className="field">
+      <div className="dim small">Office 文件里的图片：0.2.21 起，Word、Excel、PPT、WPS 文件里贴的扫描件、截图也会识别。以前索引的 Office 文件可以检查一下：
+        先只数一下有几张值得认的图（不识别，很快），你确认后才把有图的文件排进 OCR 队列（旧文字照样能搜到）。</div>
+      <div className="btns">
+        {st.running ? (
+          <>
+            <span>正在检查 {st.done} / {st.total}…</span>
+            <button onClick={() => run(api.cancelOfficeImages)}>停止</button>
+          </>
+        ) : st.candidates > 0 ? (
+          <button onClick={() => run(api.startOfficeImages)}>检查 Office 文件里的图片（{st.candidates} 个文件）</button>
+        ) : null}
+      </div>
+      {!st.running && st.files > 0 && (
+        <div className="btns">
+          <span>找到 {st.files} 个文件有值得认的图，共 {st.images} 张{st.etaSec > 0 ? `，估计 OCR 要 ${fmtDuration(st.etaSec)}左右` : ""}。</span>
+          <button onClick={() => run(api.queueOfficeImages)}>排进 OCR 队列</button>
+        </div>
+      )}
+      {!st.running && st.files === 0 && st.queued > 0 && <div className="small">已把 {st.queued} 个文件排进 OCR 队列。</div>}
+      {!st.running && st.files === 0 && st.queued === 0 && st.total > 0 && st.candidates === 0 && <div className="small">查完了：没有值得认的图。</div>}
       {(err || st.err) && <div className="error small">{err || st.err}</div>}
     </div>
   );

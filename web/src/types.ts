@@ -262,6 +262,7 @@ export interface Config {
   synonymBlock: string[];
   pinyinNames: boolean;
   openAtHit: boolean;
+  officeImageOCR: boolean;
   workers: number;
   timeoutSec: number;
   legacyWorkers: number;
@@ -482,6 +483,20 @@ export interface BigPageState {
   found: number; // 有大幅面页、已重新排队的文件数
   pages: number;
   candidates: number; // 还要查的文件数
+  err?: string;
+}
+
+// 检查 Office 文件里的图片（0.2.20 及以前索引的、复用了以前提取结果的 Office 文件）。
+export interface ImageCheckState {
+  running: boolean;
+  done: number;
+  total: number;
+  candidates: number; // 还没查的文件数
+  files: number; // 查出有图、等确认的文件数
+  images: number; // 其中值得认的图片张数
+  etaSec: number; // 估计认完要多久（秒），0 为不知道
+  queued: number; // 刚排进 OCR 队列的文件数
+  on: boolean; // 设置里打开了认 Office 文件里的图片
   err?: string;
 }
 

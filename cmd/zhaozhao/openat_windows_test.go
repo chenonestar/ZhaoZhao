@@ -41,7 +41,7 @@ func TestClipboardAndDefaultApp(t *testing.T) {
 	if app != "" && !strings.HasSuffix(strings.ToLower(app), ".exe") {
 		t.Fatalf("默认程序应是 exe：%q", app)
 	}
-	if defaultApp("zz-no-such-ext") != "" {
-		t.Fatal("没有关联的扩展名应返回空")
+	if a := defaultApp("zz-no-such-ext"); a != "" {
+		t.Fatalf("没有关联的扩展名应返回空：%q", a)
 	}
 }

@@ -1159,6 +1159,9 @@ var newColumns = []struct{ table, name, def string }{
 	{"files", "ocr_model", "TEXT NOT NULL DEFAULT ''"},
 	// 0.2.13：大幅面页（比 A4 大的 PDF 页）用大图找字了，或查过没有大幅面页（1）；0.2.12 及以前识别的为 0
 	{"files", "ocr_big", "INTEGER NOT NULL DEFAULT 0"},
+	// 0.2.21：「检查 Office 文件里的图片」查过了：1 没有值得认的图，2 有（ocr_pages 是图片张数），等确认后排进
+	// OCR 队列
+	{"files", "img_check", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 func addColumns(w *sql.DB) error {

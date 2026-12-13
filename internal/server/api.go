@@ -354,6 +354,16 @@ func (s *Server) routes(mux *http.ServeMux) {
 		n, err := s.M.ReOCR()
 		return map[string]int64{"files": n}, err
 	}))
+	h("/api/ocr/officeimages", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.M.ImageCheck()) })
+	h("/api/ocr/officeimages/start", s.post(func(r *http.Request) (any, error) { return ok(), s.M.StartImageCheck() }))
+	h("/api/ocr/officeimages/cancel", s.post(func(r *http.Request) (any, error) {
+		s.M.CancelImageCheck()
+		return ok(), nil
+	}))
+	h("/api/ocr/officeimages/queue", s.post(func(r *http.Request) (any, error) {
+		n, err := s.M.QueueImageCheck()
+		return map[string]any{"queued": n}, err
+	}))
 	h("/api/ocr/bigpages", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.M.BigPages()) })
 	h("/api/ocr/bigpages/start", s.post(func(r *http.Request) (any, error) { return ok(), s.M.StartBigPages() }))
 	h("/api/ocr/bigpages/cancel", s.post(func(r *http.Request) (any, error) {
