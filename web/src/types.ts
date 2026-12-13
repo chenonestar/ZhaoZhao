@@ -24,6 +24,7 @@ export interface Result {
   dups?: string[];
   fuzzy?: boolean;
   syn?: boolean; // 只命中了同义词
+  pinyin?: boolean; // 按拼音命中了文件名
 }
 
 export interface SynUse {
@@ -251,6 +252,7 @@ export interface Config {
   simplify: boolean;
   synonymGroups: string[];
   synonymBlock: string[];
+  pinyinNames: boolean;
   workers: number;
   timeoutSec: number;
   legacyWorkers: number;

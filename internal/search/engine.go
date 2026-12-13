@@ -31,6 +31,10 @@ type Engine struct {
 	Norm func() norm.Options
 	// Syn 返回同义词表；为 nil 或返回 nil 时不扩展同义词。
 	Syn func() *synonym.Dict
+	// Pinyin 说明是否按拼音搜文件名；为 nil 时不搜。
+	Pinyin func() bool
+
+	py pyIndex // 拼音搜文件名用的文件名表
 }
 
 // Params 是一次搜索的参数。
@@ -68,7 +72,8 @@ type Result struct {
 	NameMarks [][2]int  `json:"nameMarks,omitempty"`
 	Dups      []string  `json:"dups,omitempty"`
 	Fuzzy     bool      `json:"fuzzy,omitempty"`
-	Syn       bool      `json:"syn,omitempty"` // 只命中了同义词，没有命中原词
+	Syn       bool      `json:"syn,omitempty"`    // 只命中了同义词，没有命中原词
+	Pinyin    bool      `json:"pinyin,omitempty"` // 按拼音命中了文件名
 }
 
 // Response 是搜索结果。
@@ -92,6 +97,7 @@ type cand struct {
 	dups      []string
 	needsText bool
 	syn       bool
+	py        *pyHit // 按拼音命中的文件名
 }
 
 func hasNode(n query.Node, pred func(query.Node) bool) bool {
@@ -204,12 +210,13 @@ func (e *Engine) Search(ctx context.Context, p Params) (*Response, error) {
 	}
 	pl := &planner{db: e.DB, norm: o, scope: p.Scope, fuzzyAll: p.Fuzzy}
 	plan := pl.plan(ast)
+	pyQ := e.pinyinQuery(origAST, p)
 	// 带上了同义词：原词的命中单独取出来，排在只命中同义词的结果前面
 	var origPlan fx
 	if len(resp.Synonyms) > 0 {
 		origPlan = pl.plan(origAST)
 	}
-	if plan.kind == fxNone {
+	if plan.kind == fxNone && pyQ == "" {
 		resp.Exact = true
 		resp.ElapsedMs = time.Since(start).Milliseconds()
 		return resp, nil
@@ -223,7 +230,7 @@ func (e *Engine) Search(ctx context.Context, p Params) (*Response, error) {
 
 	// 快速路径：命中集合完全由索引决定、按相关度排序、没有元数据过滤时，
 	// 只取相关度最高的一批，总数单独计数，不为全部命中构造对象。
-	if plan.exact && plan.kind == fxExpr && !plan.fuzzy && !hasFilter && (p.Sort == "" || p.Sort == "relevance") && p.Offset+p.Limit <= 2000 {
+	if plan.exact && plan.kind == fxExpr && !plan.fuzzy && !hasFilter && (p.Sort == "" || p.Sort == "relevance") && p.Offset+p.Limit <= 2000 && pyQ == "" {
 		switch {
 		case len(resp.Synonyms) == 0:
 			return e.searchFast(ctx, ast, p, o, now, match, "", start)
@@ -236,9 +243,11 @@ func (e *Engine) Search(ctx context.Context, p Params) (*Response, error) {
 		}
 	}
 
-	ranked, err := e.DB.QueryRanked(match)
-	if err != nil {
-		return nil, fmt.Errorf("查询索引失败：%w", err)
+	var ranked []store.Ranked
+	if plan.kind != fxNone {
+		if ranked, err = e.DB.QueryRanked(match); err != nil {
+			return nil, fmt.Errorf("查询索引失败：%w", err)
+		}
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -335,6 +344,11 @@ func (e *Engine) Search(ctx context.Context, p Params) (*Response, error) {
 		if origSet != nil && !origSet[c.ID] {
 			c.syn = true
 			c.score -= 5e5
+		}
+	}
+	if pyQ != "" {
+		if cands, err = e.addPinyin(cands, pyQ); err != nil {
+			return nil, fmt.Errorf("查询索引失败：%w", err)
 		}
 	}
 
@@ -481,7 +495,7 @@ func (e *Engine) renderAt(ast query.Node, p Params, o norm.Options, now time.Tim
 func (c *cand) result() Result {
 	return Result{ID: c.ID, Name: c.Name, Ext: c.Ext, Kind: c.Kind, Path: c.path, Size: c.Size, MTime: c.MTime,
 		State: c.State, Err: c.Err, OCR: c.OCR, Online: c.online, VolLabel: c.volLabel, Score: c.score, Hits: c.hits,
-		Dups: c.dups, Fuzzy: c.fuzzy, Syn: c.syn}
+		Dups: c.dups, Fuzzy: c.fuzzy, Syn: c.syn, Pinyin: c.py != nil}
 }
 
 // expand 按设置给查询带上同义词。
@@ -526,6 +540,10 @@ func (e *Engine) render(ast query.Node, p Params, o norm.Options, now time.Time,
 		if r.Hits == 0 {
 			r.Hits = len(r.NameMarks)
 		}
+	}
+	if c.py != nil && len(r.NameMarks) == 0 {
+		r.NameMarks = [][2]int{{c.py.s, c.py.e}}
+		r.Hits = 1
 	}
 	return r
 }
@@ -596,6 +614,7 @@ func (e *Engine) Preview(id int64, p Params) (*Preview, error) {
 		p.Scope = "all"
 	}
 	o := e.Norm()
+	ast0 := ast
 	ast, _ = e.expand(ast, p, o)
 	d := newDocView(o, f.Name, pv.Text, t != nil)
 	me := &metaEval{now: time.Now(), norm: o, path: path, volLabel: label, file: f}
@@ -610,6 +629,11 @@ func (e *Engine) Preview(id int64, p Params) (*Preview, error) {
 	}
 	for _, s := range mergeSpans(ev.nspans) {
 		pv.NameMarks = append(pv.NameMarks, [2]int{s.S, s.E})
+	}
+	if q := e.pinyinQuery(ast0, p); q != "" && len(pv.NameMarks) == 0 {
+		if a, b, _, ok := pyMatchName(f.Name, q); ok {
+			pv.NameMarks = [][2]int{{a, b}}
+		}
 	}
 	return pv, nil
 }

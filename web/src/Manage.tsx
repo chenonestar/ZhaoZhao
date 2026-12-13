@@ -619,6 +619,7 @@ function SettingsTab() {
 
       <h4>搜索</h4>
       {chk("simplify", "繁简体归一（搜「预算」也能找到「預算」）")}
+      {chk("pinyinNames", "只输入字母时也按拼音搜文件名（zhangsan、zs、zhangs 都能找到「张三」，多音字每种读音都算）")}
       <div className="dim small">同义词：搜索栏上的「同义词」打开时，自动带上内置词库（取自哈工大《同义词词林扩展版》，约 8000 组）和下面补充的同义词，只命中同义词的结果排在后面。不想要的同义词在搜索框下点 × 去掉。</div>
       {listField("synonymGroups", "补充的同义词", "每行一组，词之间用空格或逗号分开，如：PPT 幻灯片 演示文稿")}
       {listField("synonymBlock", "去掉的同义词", "每行两个词，空格分开；删掉一行就恢复")}

@@ -140,7 +140,7 @@ func main() {
 		cfg.LogLevel, cfg.Hotkey, cfg.Workers, cfg.OCRWorkers, cfg.NetworkReadConc, cfg.NetworkScanMin)
 	mgr.CheckComponents()
 
-	eng := &search.Engine{DB: db, Res: mgr, Norm: mgr.Norm, Syn: mgr.Synonyms}
+	eng := &search.Engine{DB: db, Res: mgr, Norm: mgr.Norm, Syn: mgr.Synonyms, Pinyin: func() bool { return mgr.Config().PinyinNames }}
 	tmp := newTempCache()
 	quit := make(chan struct{}, 1)
 	var srv *server.Server

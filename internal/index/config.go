@@ -33,6 +33,8 @@ type Config struct {
 	SynonymGroups []string `json:"synonymGroups"`
 	// SynonymBlock 是用户去掉的同义词对，每项两个词（空格分开）：搜其中一个时不再带上另一个。
 	SynonymBlock []string `json:"synonymBlock"`
+	// PinyinNames：只输入字母时同时按拼音搜文件名（全拼、首字母都行）。
+	PinyinNames bool `json:"pinyinNames"`
 
 	Workers       int  `json:"workers"`       // 提取并发数，0 表示 CPU 核心数的一半
 	TimeoutSec    int  `json:"timeoutSec"`    // 单文件提取超时
@@ -138,6 +140,7 @@ func DefaultConfig(dataDir string) Config {
 		SniffUnknown:      true,
 		SkipCloud:         true,
 		Simplify:          true,
+		PinyinNames:       true,
 		TimeoutSec:        60,
 		LegacyWorkers:     2,
 		OCREnabled:        true,
