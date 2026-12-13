@@ -164,9 +164,10 @@ func decodeCodepage(b []byte, cp int) string {
 	return DecodeText(b)
 }
 
-// pstOpen 打开 Outlook 数据文件。go-pst 遇到不支持的格式会 panic，这里转成错误。
-func pstOpen(p string) (f *os.File, pf *pst.File, err error) {
-	f, err = os.Open(p)
+// pstOpen 打开 Outlook 数据文件。go-pst 遇到不支持的格式会 panic，这里转成错误。出错时关掉文件（f 不能是命名
+// 返回值：return nil, ... 会先把它清空，延迟函数就关不到了）。
+func pstOpen(p string) (_ *os.File, _ *pst.File, err error) {
+	f, err := os.Open(p)
 	if err != nil {
 		if IsSharingViolation(err) {
 			return nil, nil, ErrMailStoreLocked
@@ -179,10 +180,9 @@ func pstOpen(p string) (f *os.File, pf *pst.File, err error) {
 		}
 		if err != nil {
 			f.Close()
-			f, pf = nil, nil
 		}
 	}()
-	pf, err = pst.New(f)
+	pf, err := pst.New(f)
 	if err != nil {
 		return nil, nil, pstErr(err)
 	}
@@ -454,13 +454,14 @@ func listPST(p string, opt Options, fn func(*entry) bool) (err error) {
 	defer f.Close()
 	defer pf.Cleanup()
 	yield := yieldToOutlook(f)
-	defer yield.stop()
 	defer func() {
-		if r := recover(); r != nil {
+		r := recover()
+		yield.stop()
+		if r != nil {
 			err = fmt.Errorf("读取 Outlook 数据文件出错: %v", r)
 		}
 		if yield.fired.Load() {
-			err = ErrMailStoreLocked
+			err = ErrMailStoreLocked // 中途让给了 Outlook：读出的不全，按读不了处理
 		}
 	}()
 	seen := map[pst.Identifier]bool{}
@@ -518,24 +519,28 @@ var outlookPoll = time.Second
 // 启动了，就立刻关掉文件让给它（之后作为「Outlook 正在使用」定时再试）。读之前就在运行的不管：它要用的文件
 // 已经被它占着，我们打不开；读的是它没在用的文件（如旧的存档）。
 type outlookYield struct {
-	fired atomic.Bool
-	done  chan struct{}
+	fired  atomic.Bool
+	done   chan struct{}
+	exited chan struct{}
 }
 
 func yieldToOutlook(f *os.File) *outlookYield {
-	y := &outlookYield{done: make(chan struct{})}
-	if outlookRunning() {
+	y := &outlookYield{done: make(chan struct{}), exited: make(chan struct{})}
+	running, poll := outlookRunning, outlookPoll
+	if running() {
+		close(y.exited)
 		return y
 	}
 	go func() {
-		t := time.NewTicker(outlookPoll)
+		defer close(y.exited)
+		t := time.NewTicker(poll)
 		defer t.Stop()
 		for {
 			select {
 			case <-y.done:
 				return
 			case <-t.C:
-				if outlookRunning() {
+				if running() {
 					y.fired.Store(true)
 					f.Close()
 					return
@@ -546,4 +551,8 @@ func yieldToOutlook(f *os.File) *outlookYield {
 	return y
 }
 
-func (y *outlookYield) stop() { close(y.done) }
+// stop 停止查看，等查看的协程退出（读完以后不再碰文件）。
+func (y *outlookYield) stop() {
+	close(y.done)
+	<-y.exited
+}

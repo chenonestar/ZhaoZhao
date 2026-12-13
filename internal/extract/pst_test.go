@@ -91,6 +91,9 @@ func TestPST(t *testing.T) {
 	if r := Extract(bad, "pst", DefaultOptions()); r.Status != doc.StatusFailed || !strings.Contains(r.Err, "Outlook") {
 		t.Fatalf("坏文件：%+v", r)
 	}
+	if err := os.Remove(bad); err != nil { // 读不了的文件也要关掉（Windows 上开着的文件删不掉）
+		t.Fatal(err)
+	}
 }
 
 // 大一些的样本（Enron 公开邮件，29 MB）：邮件、附件（doc、xls、pps）都读出来。
