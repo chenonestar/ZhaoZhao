@@ -511,4 +511,5 @@ export interface About {
   started?: string;
   pid?: number;
   indexBytes?: number;
+  knownFile?: string; // 记着用过的找找的文件（%LOCALAPPDATA%\ZhaoZhao\known-data.json）
 }

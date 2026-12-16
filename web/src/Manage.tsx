@@ -925,6 +925,8 @@ function AboutTab({ status }: { status: Status | null }) {
     ["类型", a.portable ? "便携版（索引放在程序文件夹里的 data 文件夹）" : "安装版"],
     ["程序位置", a.exe ?? ""],
     ["数据位置", a.dataDir ?? ""],
+    ...(a.knownFile ? [["用过的找找", a.knownFile + "（记着用过的各个找找的程序和数据文件夹，换了新版本时据此找到旧索引、问你要不要接着用；"
+      + (a.portable ? "便携版写在程序文件夹以外的只有这一个文件，" : "") + "删掉没有影响，只是下次换版本时不再问）"] as [string, string]] : []),
     ["索引库大小", a.indexBytes ? fmtSize(a.indexBytes) : "—"],
     ["本次启动", a.started ? new Date(a.started).toLocaleString() + (a.pid ? `（进程 ${a.pid}）` : "") : "—"],
     ...(status?.components ?? []).map((c): [string, string] => [c.name, (c.ok ? "" : "不可用：") + c.message + (c.path ? `（${c.path}）` : "")]),
@@ -940,6 +942,7 @@ function AboutTab({ status }: { status: Status | null }) {
       <div className="btns">
         {a.exe && <button onClick={() => api.openAboutDir("exe")}>打开程序文件夹</button>}
         {a.dataDir && <button onClick={() => api.openAboutDir("data")}>打开数据文件夹</button>}
+        {a.portable && a.knownFile && <button onClick={() => api.openAboutDir("known")}>打开「用过的找找」所在文件夹</button>}
         <button onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })}>
           {copied ? "已复制" : "复制这些信息"}</button>
         <button onClick={() => window.open("https://github.com/chenonestar/zhaozhao/releases", "_blank")}>查看更新记录和新版本</button>

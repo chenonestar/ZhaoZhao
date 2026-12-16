@@ -53,6 +53,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 			p = filepath.Dir(exe)
 		case "data":
 			p, _ = a["dataDir"].(string)
+		case "known":
+			f, _ := a["knownFile"].(string)
+			if f != "" {
+				p = filepath.Dir(f)
+			}
 		}
 		if p == "" || p == "." {
 			return nil, fmt.Errorf("没有这个文件夹")

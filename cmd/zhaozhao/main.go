@@ -163,7 +163,7 @@ func main() {
 		About: func() map[string]any {
 			_, portable := os.Stat(filepath.Join(filepath.Dir(exe), "portable.flag"))
 			return map[string]any{"version": verText(), "author": author, "built": built, "exe": exe, "dataDir": dataDir, "portable": portable == nil,
-				"started": start, "pid": os.Getpid()}
+				"started": start, "pid": os.Getpid(), "knownFile": knownPath()}
 		},
 		OnFirstRequest: func(api bool) {
 			if t := uiLaunched.Load(); t != nil {
